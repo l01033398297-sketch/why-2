@@ -17,7 +17,7 @@ interface ShortsStageProps {
   webglMountRef: React.RefObject<HTMLDivElement | null>;
   overlayCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   guides: GuideSettings;
-  onToggleGuide: (key: keyof GuideSettings) => void;
+  onToggleGuide: (key: Exclude<keyof GuideSettings, 'moodBlend'>) => void;
   activeScene: SceneBeat;
   currentTime: number;
   activeCaptionText: string;
@@ -152,8 +152,8 @@ export const ShortsStage: React.FC<ShortsStageProps> = ({
                 </span>
               </div>
 
-              {/* Caption Baseline Guide at Y = 75% */}
-              <div className="absolute inset-x-[6%] top-[75%] border-t border-dotted border-amber-400/60" />
+              {/* Caption Baseline Guide at Y = 74% */}
+              <div className="absolute inset-x-[6%] top-[74%] border-t border-dotted border-amber-400/60" />
             </div>
           )}
 
@@ -243,7 +243,9 @@ export const ShortsStage: React.FC<ShortsStageProps> = ({
               <div className="mt-2.5 flex items-center gap-3 text-xs font-mono tabular-nums text-[#E6E4DF]">
                 <span>{Math.round(exportState.progress * 100)}%</span>
                 <span aria-hidden="true">·</span>
-                <span>{formatTimecode(exportState.currentTime)}</span>
+                <span>{formatTimecode(exportState.currentTime, exportState.fps)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{exportState.fps} FPS</span>
               </div>
               <button
                 type="button"

@@ -24,12 +24,14 @@ export interface VoiceoverAsset {
 }
 
 export type SceneId =
-  | 'hook'
-  | 'bed-trick'
-  | 'decoy-reveal'
+  | 'hook-excavation'
+  | 'guard-patrol'
+  | 'decoy-callouts'
   | 'vent-crawl'
-  | 'ocean-raft'
-  | 'unsolved-mystery';
+  | 'pipe-climb'
+  | 'rooftop-raincoats'
+  | 'bay-route-map'
+  | 'unsolved-finale';
 
 export interface SceneBeat {
   index: number;
@@ -46,6 +48,7 @@ export interface SceneBeat {
 export interface CaptionSegment {
   text: string;
   highlight?: boolean;
+  alert?: boolean;
 }
 
 export interface CaptionCue {
@@ -55,12 +58,16 @@ export interface CaptionCue {
   segments: CaptionSegment[];
 }
 
+export type ExportFps = 30 | 60;
+
 export interface GuideSettings {
   showSafeZones: boolean;
   showIgCrop: boolean;
   showMobileUi: boolean;
   showCaptions: boolean;
   autoCutoutBg: boolean;
+  atmosphericGrade: boolean;
+  moodBlend: number; // 0..100, default 75
 }
 
 export interface ExportProgress {
@@ -70,5 +77,6 @@ export interface ExportProgress {
   totalDuration: number;
   statusText: string;
   mimeType: string;
+  fps: ExportFps;
   error: string | null;
 }

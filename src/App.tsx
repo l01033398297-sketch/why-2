@@ -12,6 +12,7 @@ import {
 import type {
   CaptionCue,
   CaptionSegment,
+  ExportFps,
   ExportProgress,
   GuideSettings,
   SpriteAssetSlot,
@@ -31,19 +32,24 @@ import { ShortsStage } from './components/ShortsStage';
 import { TimelineDock } from './components/TimelineDock';
 import {
   StudioInspector,
+  type BooleanGuideKey,
   type InspectorTab,
 } from './components/StudioInspector';
 
 function parseBracketedCaption(input: string): CaptionSegment[] {
   const segments: CaptionSegment[] = [];
-  const regex = /\[([^\]]+)\]/g;
+  const regex = /(\[([^\]]+)\]|\{([^}]+)\})/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(input)) !== null) {
     if (match.index > lastIndex) {
       segments.push({ text: input.slice(lastIndex, match.index) });
     }
-    segments.push({ text: match[1], highlight: true });
+    if (match[2] !== undefined) {
+      segments.push({ text: match[2], highlight: true });
+    } else if (match[3] !== undefined) {
+      segments.push({ text: match[3], alert: true });
+    }
     lastIndex = regex.lastIndex;
   }
   if (lastIndex < input.length) {
@@ -74,6 +80,7 @@ export default function App() {
   const engineRef = useRef<AlcatrazDioramaEngine | null>(null);
   const audioMixerRef = useRef<StudioAudioMixer | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+  const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   // Playback refs to avoid tearing down WebGL or firing 60Hz unnecessary state churn
   const timeRef = useRef<number>(0);
@@ -88,6 +95,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isLooping, setIsLooping] = useState<boolean>(true);
   const [foleyEnabled, setFoleyEnabled] = useState<boolean>(true);
+  const [exportFps, setExportFps] = useState<ExportFps>(30);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('assets');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -98,6 +106,8 @@ export default function App() {
     showMobileUi: false,
     showCaptions: true,
     autoCutoutBg: true,
+    atmosphericGrade: true,
+    moodBlend: 75,
   });
 
   const [sprites, setSprites] = useState<SpriteAssetSlot[]>(buildInitialSprites);
@@ -119,6 +129,7 @@ export default function App() {
     progress: 0,
     currentTime: 0,
     totalDuration: TOTAL_DURATION,
+    fps: 30,
     statusText: '',
     mimeType: '',
     error: null,
@@ -199,7 +210,7 @@ export default function App() {
     };
   }, [renderOverlayAtTime]);
 
-  // Process and push sprites into Three.js whenever sprite URLs or autoCutoutBg toggle change
+  // Process and push sprites into Three.js whenever URLs, cutout, or atmospheric grade change
   useEffect(() => {
     let cancelled = false;
 
@@ -220,13 +231,19 @@ export default function App() {
         }
 
         try {
-          const img = await loadHtmlImage(slot.currentUrl);
+          let img = imageCacheRef.current.get(slot.currentUrl);
+          if (!img) {
+            img = await loadHtmlImage(slot.currentUrl);
+            imageCacheRef.current.set(slot.currentUrl, img);
+          }
           if (cancelled) return;
-          const processed = processSpriteToCutoutCanvas(
-            img,
-            guides.autoCutoutBg,
-            1024,
-          );
+
+          const processed = processSpriteToCutoutCanvas(img, {
+            autoCutoutBg: guides.autoCutoutBg,
+            atmosphericGrade: guides.atmosphericGrade,
+            moodBlend: guides.moodBlend,
+            maxDim: 1024,
+          });
           engine.setSpriteCanvas(slot.id, processed.canvas);
 
           // Generate lightweight thumbnail preview for the inspector card
@@ -249,11 +266,15 @@ export default function App() {
       }
     };
 
-    void syncAllSprites();
+    const timerId = window.setTimeout(() => {
+      void syncAllSprites();
+    }, 35);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timerId);
     };
-  }, [sprites, guides.autoCutoutBg]);
+  }, [sprites, guides.autoCutoutBg, guides.atmosphericGrade, guides.moodBlend]);
 
   // Sync audio mixer settings
   useEffect(() => {
@@ -499,8 +520,13 @@ export default function App() {
     [handleUploadSingleSprite, handleUploadVoiceover, showTransientMessage],
   );
 
-  const handleToggleGuide = useCallback((key: keyof GuideSettings) => {
+  const handleToggleGuide = useCallback((key: BooleanGuideKey) => {
     setGuides((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const handleUpdateMoodBlend = useCallback((blend: number) => {
+    const clamped = Math.max(0, Math.min(100, blend));
+    setGuides((prev) => ({ ...prev, moodBlend: clamped }));
   }, []);
 
   const handleUpdateCaptionText = useCallback((cueId: string, rawInput: string) => {
@@ -525,7 +551,8 @@ export default function App() {
       progress: 0,
       currentTime: 0,
       totalDuration: TOTAL_DURATION,
-      statusText: 'Encoding 60 FPS vertical canvas + synchronized audio...',
+      fps: exportFps,
+      statusText: `Pre-warming shaders & encoding ${exportFps} FPS vertical video...`,
       mimeType: '',
       error: null,
     });
@@ -536,6 +563,7 @@ export default function App() {
         audioMixer: mixer,
         captions: captionsRef.current,
         showCaptions: showCaptionsRef.current,
+        exportFps,
         signal: controller.signal,
         onProgress: (progress, currentT, mimeType) => {
           setExportState((prev) => ({
@@ -543,13 +571,13 @@ export default function App() {
             progress,
             currentTime: currentT,
             mimeType,
-            statusText: `Recording ${mimeType.includes('mp4') ? 'MP4' : 'WebM'} at 1080×1920...`,
+            statusText: `Recording ${mimeType.includes('mp4') ? 'MP4' : 'WebM'} at 1080×1920 (${exportFps} FPS)...`,
           }));
         },
       });
 
       const mb = (result.sizeBytes / (1024 * 1024)).toFixed(1);
-      showTransientMessage(`Exported ${result.fileName} (${mb} MB)`);
+      showTransientMessage(`Exported ${result.fileName} (${mb} MB · ${exportFps} FPS)`);
       setExportState((prev) => ({ ...prev, active: false, progress: 1 }));
     } catch (err) {
       const isAbort = err instanceof DOMException && err.name === 'AbortError';
@@ -568,7 +596,7 @@ export default function App() {
       exportAbortRef.current = null;
       renderOverlayAtTime(timeRef.current);
     }
-  }, [exportState.active, renderOverlayAtTime, showTransientMessage]);
+  }, [exportFps, exportState.active, renderOverlayAtTime, showTransientMessage]);
 
   const handleCancelExport = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -638,8 +666,31 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Zone 3: Single primary CTA action */}
-        <div className="shrink-0">
+        {/* Zone 3: 30/60 FPS selector + primary Export CTA */}
+        <div className="shrink-0 flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Export frame rate"
+            className="hidden sm:inline-flex items-center rounded-lg border border-white/10 bg-[#151921] p-0.5 text-[11px] font-mono"
+          >
+            {([30, 60] as ExportFps[]).map((fpsOption) => (
+              <button
+                key={fpsOption}
+                type="button"
+                disabled={exportState.active}
+                aria-pressed={exportFps === fpsOption}
+                onClick={() => setExportFps(fpsOption)}
+                className={`px-2 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
+                  exportFps === fpsOption
+                    ? 'bg-[#262D3B] text-amber-300'
+                    : 'text-[#8D919B] hover:text-[#E6E4DF]'
+                }`}
+              >
+                {fpsOption} FPS
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             disabled={exportState.active}
@@ -718,6 +769,7 @@ export default function App() {
               setVoiceover((prev) => ({ ...prev, ...patch }))
             }
             onToggleGuide={handleToggleGuide}
+            onUpdateMoodBlend={handleUpdateMoodBlend}
             onJumpToScene={(sec) => handleSeek(sec)}
             onUpdateCaptionText={handleUpdateCaptionText}
             onResetCaptions={() => setCaptions(DEFAULT_CAPTION_CUES)}

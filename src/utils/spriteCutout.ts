@@ -7,6 +7,13 @@ export interface ProcessedSpriteResult {
   hadNativeAlpha: boolean;
 }
 
+export interface SpriteProcessOptions {
+  autoCutoutBg: boolean;
+  atmosphericGrade: boolean;
+  moodBlend: number; // 0..100
+  maxDim?: number;
+}
+
 /**
  * Loads an image from URL (local /assets/... or object URL) into an HTMLImageElement.
  */
@@ -22,14 +29,15 @@ export function loadHtmlImage(url: string): Promise<HTMLImageElement> {
 
 /**
  * Removes solid light-gray studio backdrops via border-seeded BFS flood-fill,
- * preserving interior light tones (white eyes, striped uniform, skin) bounded by dark ink lines.
- * Automatically skips removal when the uploaded PNG already has native border transparency.
+ * then applies the optional "Alcatraz Atmospheric Color Grade" pass (gamma ~1.20,
+ * exposure ~0.82, slate-blue shadow / warm parchment highlight split-tone, ~0.82 saturation,
+ * and a 2px soft interior edge vignette) so illustrated sprites fuse into the 3D cutaway diorama.
  */
 export function processSpriteToCutoutCanvas(
   img: HTMLImageElement,
-  autoCutoutBg: boolean,
-  maxDim = 1024,
+  options: SpriteProcessOptions,
 ): ProcessedSpriteResult {
+  const { autoCutoutBg, atmosphericGrade, moodBlend, maxDim = 1024 } = options;
   const natW = img.naturalWidth || img.width || 512;
   const natH = img.naturalHeight || img.height || 910;
   const scale = Math.min(1, maxDim / Math.max(natW, natH));
@@ -63,11 +71,21 @@ export function processSpriteToCutoutCanvas(
   }
   const hadNativeAlpha = transparentCorners >= 3;
 
-  if (!autoCutoutBg || hadNativeAlpha) {
-    return { canvas, width: w, height: h, hadNativeAlpha };
+  if (autoCutoutBg && !hadNativeAlpha) {
+    removeStudioBackdrop(data, w, h);
   }
 
-  // Sample border color (median-like average across perimeter pixels)
+  // Apply Alcatraz Atmospheric Color Grade + 2px interior border halo cleanup
+  const blend = atmosphericGrade ? Math.max(0, Math.min(1, moodBlend / 100)) : 0;
+  if (blend > 0.005) {
+    applyAlcatrazAtmosphericGrade(data, w, h, blend);
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return { canvas, width: w, height: h, hadNativeAlpha };
+}
+
+function removeStudioBackdrop(data: Uint8ClampedArray, w: number, h: number): void {
   let rSum = 0;
   let gSum = 0;
   let bSum = 0;
@@ -95,7 +113,6 @@ export function processSpriteToCutoutCanvas(
   const bgG = gSum / Math.max(1, count);
   const bgB = bSum / Math.max(1, count);
 
-  // BFS flood-fill from all 4 borders through pixels matching background studio gray
   const visited = new Uint8Array(w * h);
   const isBg = new Uint8Array(w * h);
   const queue = new Int32Array(w * h);
@@ -109,8 +126,6 @@ export function processSpriteToCutoutCanvas(
     return dr * dr + dg * dg + db * db;
   };
 
-  // Studio gray backgrounds have slight JPEG/compression noise (~18-26 per channel).
-  // Thick Tim Burton black ink outlines have huge distance (>150 per channel), acting as airtight barriers.
   const hardThreshSq = 38 * 38 * 3;
   const maxSaturationForBg = 28;
 
@@ -190,17 +205,14 @@ export function processSpriteToCutoutCanvas(
     }
   }
 
-  // Also clear small enclosed gray background pockets trapped between legs/arms/raft splashes
-  // that closely match the studio backdrop color and sit near dark outlines
-  const innerBgThreshSq = 18 * 18 * 3;
   for (let p = 0; p < w * h; p++) {
     if (isBg[p]) {
       data[p * 4 + 3] = 0;
     }
   }
 
-  // Soft 1-pixel anti-alias fringe cleanup around the border of removed background
-  // so no bright gray halo appears against the dark gothic diorama
+  // Fringe cleanup right along the cutout edge
+  const innerBgThreshSq = 18 * 18 * 3;
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const p = y * w + x;
@@ -211,18 +223,16 @@ export function processSpriteToCutoutCanvas(
 
       const idx = p * 4;
       const dist = Math.sqrt(colorDistSq(idx) / 3);
-      if (dist < 62) {
-        const alphaScale = Math.max(0, Math.min(1, (dist - 22) / 40));
+      if (dist < 64) {
+        const alphaScale = Math.max(0, Math.min(1, (dist - 22) / 42));
         data[idx + 3] = Math.round(data[idx + 3] * alphaScale);
-        // Darken fringe slightly toward ink outline to eliminate bright gray halo
-        data[idx] = Math.round(data[idx] * (0.45 + 0.55 * alphaScale));
-        data[idx + 1] = Math.round(data[idx + 1] * (0.45 + 0.55 * alphaScale));
-        data[idx + 2] = Math.round(data[idx + 2] * (0.45 + 0.55 * alphaScale));
+        data[idx] = Math.round(data[idx] * (0.42 + 0.58 * alphaScale));
+        data[idx + 1] = Math.round(data[idx + 1] * (0.42 + 0.58 * alphaScale));
+        data[idx + 2] = Math.round(data[idx + 2] * (0.42 + 0.58 * alphaScale));
       }
     }
   }
 
-  // Second subtle pass to clean tiny isolated 1-pixel gray speckles touching alpha=0
   for (let y = 2; y < h - 2; y++) {
     for (let x = 2; x < w - 2; x++) {
       const p = y * w + x;
@@ -236,14 +246,133 @@ export function processSpriteToCutoutCanvas(
         if (data[(p - w) * 4 + 3] < 40) zeroNeighbors++;
         if (data[(p + w) * 4 + 3] < 40) zeroNeighbors++;
         if (zeroNeighbors >= 2) {
-          data[idx + 3] = Math.round(data[idx + 3] * 0.2);
+          data[idx + 3] = Math.round(data[idx + 3] * 0.18);
         }
       }
     }
   }
+}
 
-  ctx.putImageData(imageData, 0, 0);
-  return { canvas, width: w, height: h, hadNativeAlpha: false };
+/**
+ * Alcatraz Atmospheric Color Grade:
+ * - Gamma curve (~1.20) + exposure pull (~0.82) to tame bright paper highlights while keeping black ink crisp.
+ * - Gothic split-tone: subtle cool slate-blue (#8FA8BE) in shadows, warm weathered parchment (#DFC8A6) in mid-highlights.
+ * - Saturation tamed (~0.82) + 2px interior cutout-edge darkening so sprites fuse cleanly into the 3D scene.
+ */
+function applyAlcatrazAtmosphericGrade(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  blend: number,
+): void {
+  // Compute 2px interior distance mask from transparent pixels
+  const edgeDist = new Uint8Array(w * h);
+  edgeDist.fill(3);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      if (data[p * 4 + 3] < 45) {
+        edgeDist[p] = 0;
+      }
+    }
+  }
+  // Pass 1: distance 1 from transparent edge
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (edgeDist[p] === 0) continue;
+      if (
+        edgeDist[p - 1] === 0 ||
+        edgeDist[p + 1] === 0 ||
+        edgeDist[p - w] === 0 ||
+        edgeDist[p + w] === 0
+      ) {
+        edgeDist[p] = 1;
+      }
+    }
+  }
+  // Pass 2: distance 2 from transparent edge
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const p = y * w + x;
+      if (edgeDist[p] <= 1) continue;
+      if (
+        edgeDist[p - 1] === 1 ||
+        edgeDist[p + 1] === 1 ||
+        edgeDist[p - w] === 1 ||
+        edgeDist[p + w] === 1
+      ) {
+        edgeDist[p] = 2;
+      }
+    }
+  }
+
+  // Shadow tint #8FA8BE (normalized) & Highlight tint #DFC8A6 (normalized)
+  const shR = 0x8f / 255;
+  const shG = 0xa8 / 255;
+  const shB = 0xbe / 255;
+  const hiR = 0xdf / 255;
+  const hiG = 0xc8 / 255;
+  const hiB = 0xa6 / 255;
+
+  const gamma = 1.2;
+  const exposure = 0.82;
+  const satFactor = 0.82;
+
+  for (let p = 0; p < w * h; p++) {
+    const idx = p * 4;
+    const alpha = data[idx + 3];
+    if (alpha === 0) continue;
+
+    const origR = data[idx] / 255;
+    const origG = data[idx + 1] / 255;
+    const origB = data[idx + 2] / 255;
+
+    // 1. Gamma & exposure pull (naturally preserves deep black ink near 0)
+    let r = Math.pow(origR, gamma) * exposure;
+    let g = Math.pow(origG, gamma) * exposure;
+    let b = Math.pow(origB, gamma) * exposure;
+
+    // 2. Desaturate slightly (~0.82)
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = lum + (r - lum) * satFactor;
+    g = lum + (g - lum) * satFactor;
+    b = lum + (b - lum) * satFactor;
+
+    // 3. Split-tone gothic tint (cool slate in shadows, warm parchment in mid-highlights)
+    const hiWeight = Math.max(0, Math.min(1, (lum - 0.18) / 0.62));
+    const inkProtect = Math.max(0, Math.min(1, (lum - 0.04) / 0.14));
+    const tintR = shR * (1 - hiWeight) + hiR * hiWeight;
+    const tintG = shG * (1 - hiWeight) + hiG * hiWeight;
+    const tintB = shB * (1 - hiWeight) + hiB * hiWeight;
+
+    const tintStrength = 0.38 * inkProtect;
+    r = r * (1 - tintStrength) + r * tintR * 1.18 * tintStrength;
+    g = g * (1 - tintStrength) + g * tintG * 1.18 * tintStrength;
+    b = b * (1 - tintStrength) + b * tintB * 1.18 * tintStrength;
+
+    // 4. Soft 2px interior border darkening to kill any sticker rim halo
+    const ed = edgeDist[p];
+    if (ed === 1) {
+      r *= 0.68;
+      g *= 0.68;
+      b *= 0.7;
+    } else if (ed === 2) {
+      r *= 0.86;
+      g *= 0.86;
+      b *= 0.88;
+    }
+
+    // Blend graded color with original according to Mood Blend slider
+    const outR = origR + (r - origR) * blend;
+    const outG = origG + (g - origG) * blend;
+    const outB = origB + (b - origB) * blend;
+
+    data[idx] = Math.max(0, Math.min(255, Math.round(outR * 255)));
+    data[idx + 1] = Math.max(0, Math.min(255, Math.round(outG * 255)));
+    data[idx + 2] = Math.max(0, Math.min(255, Math.round(outB * 255)));
+  }
 }
 
 /**
@@ -259,17 +388,13 @@ export function createFallbackSilhouetteCanvas(slot: SpriteSlotId): HTMLCanvasEl
   if (!ctx) return canvas;
 
   ctx.clearRect(0, 0, w, h);
-
-  // Subtle parchment-charcoal card silhouette
   ctx.save();
   ctx.fillStyle = '#1d2229';
   ctx.strokeStyle = '#c8bca6';
   ctx.lineWidth = 4;
 
-  // Stylized Tim Burton silhouette figure unique per slot
   ctx.beginPath();
   if (slot === 2) {
-    // Sleeping decoy head on pillow + lantern glow
     ctx.roundRect(70, 390, 372, 220, 28);
     ctx.fill();
     ctx.stroke();
@@ -278,13 +403,11 @@ export function createFallbackSilhouetteCanvas(slot: SpriteSlotId): HTMLCanvasEl
     ctx.fillStyle = '#2c313a';
     ctx.fill();
     ctx.stroke();
-    // Lantern silhouette
     ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
     ctx.arc(410, 415, 30, 0, Math.PI * 2);
     ctx.fill();
   } else if (slot === 4) {
-    // Raft silhouette with 3 figures
     ctx.beginPath();
     ctx.ellipse(256, 560, 195, 72, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -301,7 +424,6 @@ export function createFallbackSilhouetteCanvas(slot: SpriteSlotId): HTMLCanvasEl
       ctx.stroke();
     }
   } else {
-    // Standing / active inmate silhouette
     ctx.beginPath();
     ctx.arc(256, 215, 76, 0, Math.PI * 2);
     ctx.fill();
@@ -317,7 +439,6 @@ export function createFallbackSilhouetteCanvas(slot: SpriteSlotId): HTMLCanvasEl
     ctx.stroke();
   }
 
-  // Slot index label
   ctx.fillStyle = '#e6dec8';
   ctx.font = '800 38px "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';

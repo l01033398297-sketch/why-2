@@ -159,7 +159,7 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: 6-Beat Segmented Timeline Track + Scrubbable Slider */}
+        {/* Bottom Row: 8-Beat Segmented Timeline Track + Scrubbable Slider */}
         <div className="relative pt-1">
           {/* Scene Beat Bar */}
           <div className="relative h-7 rounded-md overflow-hidden bg-[#171B22] border border-white/10 flex">
@@ -173,14 +173,14 @@ export const TimelineDock: React.FC<TimelineDockProps> = ({
                   disabled={disabled}
                   onClick={() => onSeek(beat.start + 0.02)}
                   style={{ width: `${widthPct}%` }}
-                  className={`relative h-full px-2 text-left border-r border-white/10 last:border-r-0 transition-colors overflow-hidden ${
+                  className={`relative h-full px-1.5 text-left border-r border-white/10 last:border-r-0 transition-colors overflow-hidden ${
                     isCurrent
                       ? 'bg-[#252B36] text-[#F5F3EE]'
                       : 'bg-transparent text-[#8B8F99] hover:bg-[#1E232D] hover:text-[#D9D6CE]'
                   }`}
                 >
                   <span
-                    className="block truncate text-[11px] font-medium leading-7"
+                    className="block truncate text-[10px] sm:text-[11px] font-medium leading-7"
                     style={{
                       color: isCurrent ? beat.accentHex : undefined,
                     }}

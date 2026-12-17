@@ -3,6 +3,7 @@ import {
   AudioLines,
   Film,
   Image as ImageIcon,
+  Palette,
   RotateCcw,
   Scissors,
   Trash2,
@@ -16,8 +17,9 @@ import type {
   SpriteSlotId,
   VoiceoverAsset,
 } from '../types/studio';
-import { SCENE_BEATS } from '../core/timeline';
+import { SCENE_BEATS, TOTAL_DURATION } from '../core/timeline';
 
+export type BooleanGuideKey = Exclude<keyof GuideSettings, 'moodBlend'>;
 export type InspectorTab = 'assets' | 'scenes' | 'captions';
 
 interface StudioInspectorProps {
@@ -36,7 +38,8 @@ interface StudioInspectorProps {
   onUploadVoiceover: (file: File) => void;
   onClearVoiceover: () => void;
   onUpdateVoiceover: (patch: Partial<VoiceoverAsset>) => void;
-  onToggleGuide: (key: keyof GuideSettings) => void;
+  onToggleGuide: (key: BooleanGuideKey) => void;
+  onUpdateMoodBlend: (blend: number) => void;
   onJumpToScene: (startSeconds: number) => void;
   onUpdateCaptionText: (cueId: string, rawInput: string) => void;
   onResetCaptions: () => void;
@@ -44,7 +47,11 @@ interface StudioInspectorProps {
 
 function serializeCaptionSegments(cue: CaptionCue): string {
   return cue.segments
-    .map((s) => (s.highlight ? `[${s.text.trim()}]` : s.text))
+    .map((s) => {
+      if (s.alert) return `{${s.text.trim()}}`;
+      if (s.highlight) return `[${s.text.trim()}]`;
+      return s.text;
+    })
     .join('')
     .replace(/\s+/g, ' ')
     .trim();
@@ -67,6 +74,7 @@ export const StudioInspector: React.FC<StudioInspectorProps> = ({
   onClearVoiceover,
   onUpdateVoiceover,
   onToggleGuide,
+  onUpdateMoodBlend,
   onJumpToScene,
   onUpdateCaptionText,
   onResetCaptions,
@@ -303,30 +311,86 @@ export const StudioInspector: React.FC<StudioInspectorProps> = ({
               </div>
             </div>
 
-            {/* Auto-Cutout Gray Studio Backdrop Toggle */}
-            <div className="flex items-center justify-between gap-3 py-2.5 border-y border-white/10">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#E8E6E0]">
-                  Auto-Cutout Studio Backdrop
-                </p>
-                <p className="text-[11px] text-[#8B8F99]">
-                  Removes solid gray backgrounds around inked outlines automatically
-                </p>
+            {/* Sprite Cutout & Alcatraz Atmospheric Color Grading Controls */}
+            <div className="space-y-3 py-3 border-y border-white/10">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[#E8E6E0]">
+                    Auto-Cutout Studio Backdrop
+                  </p>
+                  <p className="text-[11px] text-[#8B8F99]">
+                    Removes solid gray backgrounds around inked outlines automatically
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={guides.autoCutoutBg}
+                  onClick={() => onToggleGuide('autoCutoutBg')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
+                    guides.autoCutoutBg
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                      : 'bg-[#181C24] text-[#8E929B] border-white/10'
+                  }`}
+                >
+                  <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{guides.autoCutoutBg ? 'Active' : 'Off'}</span>
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={guides.autoCutoutBg}
-                onClick={() => onToggleGuide('autoCutoutBg')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
-                  guides.autoCutoutBg
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
-                    : 'bg-[#181C24] text-[#8E929B] border-white/10'
-                }`}
-              >
-                <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{guides.autoCutoutBg ? 'Active' : 'Off'}</span>
-              </button>
+
+              <div className="pt-2.5 border-t border-white/5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#E8E6E0]">
+                      Alcatraz Atmospheric Grade
+                    </p>
+                    <p className="text-[11px] text-[#8B8F99]">
+                      Fuses bright sprites into slate & lantern prison lighting
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={guides.atmosphericGrade}
+                    onClick={() => onToggleGuide('atmosphericGrade')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
+                      guides.atmosphericGrade
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/45'
+                        : 'bg-[#181C24] text-[#8E929B] border-white/10'
+                    }`}
+                  >
+                    <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{guides.atmosphericGrade ? 'Active' : 'Off'}</span>
+                  </button>
+                </div>
+
+                <label
+                  className={`block space-y-1 transition-opacity ${
+                    guides.atmosphericGrade ? 'opacity-100' : 'opacity-45'
+                  }`}
+                >
+                  <span className="flex items-center justify-between text-[11px] text-[#9A9EA8]">
+                    <span>Sprite Mood Blend</span>
+                    <span
+                      data-testid="mood-blend-value"
+                      className="font-mono tabular-nums text-[#E5E3DD]"
+                    >
+                      {Math.round(guides.moodBlend)}%
+                    </span>
+                  </span>
+                  <input
+                    type="range"
+                    aria-label="Sprite Mood Blend"
+                    min={0}
+                    max={100}
+                    step={5}
+                    disabled={!guides.atmosphericGrade}
+                    value={guides.moodBlend}
+                    onChange={(e) => onUpdateMoodBlend(parseInt(e.target.value, 10))}
+                    className="studio-range w-full"
+                  />
+                </label>
+              </div>
             </div>
 
             {/* Zero-Indexed Sprite Slots (0 to 5) */}
@@ -429,9 +493,11 @@ export const StudioInspector: React.FC<StudioInspectorProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold text-[#C9C6BC]">
-                2.5D Scene Sequence (0.0s – 28.5s)
+                3D Cutaway Sequence (0.0s – {TOTAL_DURATION.toFixed(1)}s)
               </h2>
-              <span className="text-xs font-mono text-[#8B8F99]">6 Beats</span>
+              <span className="text-xs font-mono text-[#8B8F99]">
+                {SCENE_BEATS.length} Beats
+              </span>
             </div>
 
             <div className="space-y-2">
@@ -480,7 +546,7 @@ export const StudioInspector: React.FC<StudioInspectorProps> = ({
                   Viral Kinetic Captions
                 </h2>
                 <p className="text-[11px] text-[#8B8F99] mt-0.5">
-                  Wrap emphasis words in [BRACKETS] for warm gold highlight.
+                  Use [BRACKETS] for gold and {'{BRACES}'} for alert red emphasis.
                 </p>
               </div>
               <button
@@ -508,7 +574,7 @@ export const StudioInspector: React.FC<StudioInspectorProps> = ({
                       >
                         {cue.start.toFixed(1)}s – {cue.end.toFixed(1)}s
                       </button>
-                      <span>Y = 75% Safe</span>
+                      <span>Y = 74% Safe</span>
                     </div>
                     <input
                       type="text"
