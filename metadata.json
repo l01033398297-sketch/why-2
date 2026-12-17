@@ -1,0 +1,6 @@
+{
+  "name": "Alcatraz 1962 — 2.5D Shorts Studio",
+  "description": "Atmospheric 2.5D gothic storybook diorama video player and 1080x1920 vertical YouTube Shorts exporter depicting The Great Alcatraz Escape (1962).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
