@@ -1,48 +1,30 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { SpriteSlotId } from '../types/studio';
+import type {
+  AssetSlotId,
+  BackgroundAssetId,
+  SpriteCharacterId,
+} from '../types/studio';
 import {
+  BACKGROUND_ASSET_IDS,
   SPOON_STRIKE_TIMES,
+  SPRITE_ASSET_IDS,
   easeOutBack,
   evaluateBayRouteMapState,
   evaluateCameraRig,
-  evaluateExcavationCrackProgress,
   evaluateFinaleState,
   evaluateGuardPatrolState,
   evaluatePipeClimbState,
   evaluateRooftopState,
+  evaluateSpoonFrame,
   evaluateSpoonStrikeImpulse,
   getSceneAtTime,
 } from '../core/timeline';
 import {
-  buildAlcatrazLighthouseGroup,
-  buildAmberWallSconce,
-  buildBayMapExtrasGroup,
-  buildCrackingWallGrilleGroup,
-  buildPrisonBarsGroup,
-  buildRooftopAndDrainpipeGroup,
-  buildVentTunnelGroup,
-  buildVerticalPipeShaftGroup,
-  createCartoonGuardTexture,
-  createClimbingInmateTexture,
   createComicBubbleTexture,
-  createContactShadowTexture,
-  createGothicOceanTexture,
-  createGothicStoneTextures,
   createSoftGlowTexture,
   createVolumetricBeamTexture,
 } from './proceduralMaterials';
-
-interface DebrisSeed {
-  vx: number;
-  vy: number;
-  vz: number;
-  rx: number;
-  ry: number;
-  scale: number;
-  strikeIdx: number;
-  delay: number;
-}
 
 interface DustSeed {
   x: number;
@@ -77,10 +59,12 @@ function detectSoftwareWebGL(): boolean {
 }
 
 /**
- * Continuous 3D Cutaway Alcatraz Diorama Engine (34.0s, 8 high-energy beats).
- * Integrates color-graded 2D sprite cutouts (envMapIntensity = 0.22 + dynamic scene tinting)
- * with warm amber-lit cutaway prison interiors, a cartoon Guard patrol, a 3-story Derinkuyu-style
- * utility shaft, moonlit watchtower rooftop, animated bay waves + aerial escape route map, and seamless finale.
+ * Multi-Layer 2.5D Paper-Theater Diorama Engine (34.0s, 1080x1920 vertical Shorts).
+ * Zero primitive 3D architecture or procedural characters — 100% of backgrounds and characters
+ * come strictly from our 15 hand-drawn Don't Starve illustrated assets placed on crisp 2.5D
+ * parallax planes (Z = -2.8 background layer, Z = -0.35..+0.55 foreground character layers),
+ * enhanced only by camera choreography, soft additive volumetric light beams, and delicate
+ * dust/steam/splash particles.
  */
 export class AlcatrazDioramaEngine {
   private container: HTMLElement;
@@ -90,63 +74,52 @@ export class AlcatrazDioramaEngine {
   private isSoftwareGl: boolean;
   private disposed = false;
 
-  // Lighting rig
+  // Balanced soft lighting for paper-theater sprite planes (envMapIntensity = 0.2)
   private hemiLight: THREE.HemisphereLight;
-  private keyMoonLight: THREE.DirectionalLight;
-  private rimLight: THREE.DirectionalLight;
-  private interiorAmberLight: THREE.PointLight;
-  private guardSpotLight: THREE.SpotLight;
-  private guardBeamMesh: THREE.Mesh;
-  private lanternLight: THREE.PointLight;
-  private lanternHaloSprite: THREE.Sprite;
+  private keyLight: THREE.DirectionalLight;
+  private warmFillLight: THREE.PointLight;
 
-  // Beat 1-3: Cutaway Prison Cell + Cracking Grille + Vent Alcove + Guard Patrol
-  private cellWallBackdrop: THREE.Mesh;
-  private cellFloorMesh: THREE.Mesh;
-  private cellSconce: THREE.Group;
-  private bedVentAlcove: THREE.Mesh;
-  private crackingWall: ReturnType<typeof buildCrackingWallGrilleGroup>;
-  private prisonBarsGroup: THREE.Group;
-  private guardPlane: THREE.Mesh;
+  // 5 Full-Bleed Illustrated Background Planes (Z = -2.8 / -2.6)
+  private bgPlanes: Record<BackgroundAssetId, THREE.Mesh>;
+  private bgMaterials: Record<BackgroundAssetId, THREE.MeshBasicMaterial>;
+  private bgTextures: Partial<Record<BackgroundAssetId, THREE.CanvasTexture>> = {};
+  private bgAspects: Record<BackgroundAssetId, number> = {
+    bg_cell: 9 / 16,
+    bg_pipes: 9 / 16,
+    bg_rooftop: 9 / 16,
+    bg_bay: 9 / 16,
+    map_bay: 9 / 16,
+  };
+
+  // 10 Cutout Illustrated Character / Action Sprite Planes (Z = -0.35..+0.55)
+  private spritePlanes: Record<SpriteCharacterId, THREE.Mesh>;
+  private spriteMaterials: Record<SpriteCharacterId, THREE.MeshStandardMaterial>;
+  private spriteTextures: Partial<Record<SpriteCharacterId, THREE.CanvasTexture>> = {};
+  private spriteAspects: Record<SpriteCharacterId, number> = {
+    '0': 0.72,
+    '1': 9 / 16,
+    '1b_spoon': 9 / 16,
+    '2': 9 / 16,
+    '3': 9 / 16,
+    '4': 9 / 16,
+    '4b_raft': 9 / 16,
+    '5': 9 / 16,
+    guard: 9 / 16,
+    climber: 9 / 16,
+  };
+
+  // Subtle additive volumetric light beams & comic bubbles
+  private guardFlashlightBeam: THREE.Mesh;
   private questionBubbleSprite: THREE.Sprite;
   private checkBubbleSprite: THREE.Sprite;
-
-  // Beat 4: Vent Crawl + Swinging Hinged Grille
-  private ventRig: ReturnType<typeof buildVentTunnelGroup>;
-
-  // Beat 5: 3-Story Vertical Pipe Shaft + Procedural Climber
-  private pipeShaftRig: ReturnType<typeof buildVerticalPipeShaftGroup>;
-  private climberPlane: THREE.Mesh;
-
-  // Beat 6: Moonlit Rooftop + Watchtower Spotlights + Drainpipe
-  private rooftopRig: ReturnType<typeof buildRooftopAndDrainpipeGroup>;
-
-  // Beat 7 & 8: Bay Waves + Lighthouse + Aerial Route Map + Bobbing Oar
-  private oceanGroup: THREE.Group;
-  private oceanMesh: THREE.Mesh;
-  private oceanBasePositions: Float32Array;
+  private lanternHaloSprite: THREE.Sprite;
+  private spotlightHaloSprite: THREE.Sprite;
+  private rooftopBeamMesh: THREE.Mesh;
+  private lighthouseBeamMesh: THREE.Mesh;
   private seaMistSprites: THREE.Sprite[] = [];
-  private moonSprite: THREE.Sprite;
-  private lighthouseRig: ReturnType<typeof buildAlcatrazLighthouseGroup>;
-  private bayExtras: ReturnType<typeof buildBayMapExtrasGroup>;
+  private steamPuffSprites: THREE.Sprite[] = [];
 
-  // 2.5D Sprite Planes (0..5)
-  private spritePlanes: Record<SpriteSlotId, THREE.Mesh>;
-  private spriteMaterials: Record<SpriteSlotId, THREE.MeshStandardMaterial>;
-  private spriteTextures: Partial<Record<SpriteSlotId, THREE.CanvasTexture>> = {};
-  private spriteAspects: Record<SpriteSlotId, number> = {
-    0: 0.72,
-    1: 0.5625,
-    2: 0.5625,
-    3: 0.5625,
-    4: 0.5625,
-    5: 0.5625,
-  };
-  private contactShadowMesh: THREE.Mesh;
-
-  // 3D Particle systems (Beat 1 debris/dust, Beat 3/4 motes, Beat 7 paddle water splashes)
-  private debrisMesh: THREE.InstancedMesh;
-  private debrisSeeds: DebrisSeed[] = [];
+  // Delicate 3D particle systems (Beat 1 mortar dust, indoor dust motes, Beat 7A bay splashes)
   private chipDustPoints: THREE.Points;
   private chipDustBase: Float32Array;
   private ambientDustPoints: THREE.Points;
@@ -154,30 +127,20 @@ export class AlcatrazDioramaEngine {
   private waterSplashPoints: THREE.Points;
   private waterSplashSeeds: SplashSeed[] = [];
 
-  // Reusable math helpers (zero per-frame GC allocation)
-  private readonly _mat4 = new THREE.Matrix4();
-  private readonly _pos = new THREE.Vector3();
-  private readonly _quat = new THREE.Quaternion();
-  private readonly _euler = new THREE.Euler();
-  private readonly _scale = new THREE.Vector3();
-  private readonly _tintA = new THREE.Color();
-  private readonly _tintB = new THREE.Color();
-
-  // Palette constants — lifted out of pitch-black for rich mobile readability
-  private readonly bgInteriorWarm = new THREE.Color(0x1b212c);
-  private readonly bgVentWarm = new THREE.Color(0x181d27);
-  private readonly bgTwilightSky = new THREE.Color(0x0f1d2e);
-  private readonly bgFinaleNight = new THREE.Color(0x101c2b);
-
-  private readonly tintIndoorWarm = new THREE.Color(0xdfccb4);
-  private readonly tintOutdoorMoon = new THREE.Color(0x9cb7cf);
-  private readonly tintGuardShadow = new THREE.Color(0x6d7c90);
-  private readonly tintGuardBeamLit = new THREE.Color(0xf2e8d4);
-  private readonly tintFinaleSpot = new THREE.Color(0xc9d7e6);
+  // Pre-allocated colors (zero per-frame GC allocation)
+  private readonly _tintTemp = new THREE.Color();
+  private readonly tintIndoorWarm = new THREE.Color(0xf0e3d0);
+  private readonly tintOutdoorMoon = new THREE.Color(0xb8cfe0);
+  private readonly tintGuardShadow = new THREE.Color(0x6b7c92);
+  private readonly tintGuardBeamLit = new THREE.Color(0xf8edd8);
+  private readonly tintBgNormal = new THREE.Color(0xffffff);
+  private readonly tintBgDecoyFocus = new THREE.Color(0x8892a0);
+  private readonly tintBgVentDepth = new THREE.Color(0x7c8696);
+  private readonly tintBgFinaleDim = new THREE.Color(0x6c7788);
+  private readonly tintFinaleHero = new THREE.Color(0xe6eef6);
 
   // Render pacing & export state
   private currentTime = 0;
-  private isPlaying = false;
   private exportMode = false;
   private savedViewport = { width: 360, height: 640 };
   private renderBusy = false;
@@ -201,12 +164,11 @@ export class AlcatrazDioramaEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.16;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = false;
     this.renderer.setSize(width, height, false);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -220,154 +182,91 @@ export class AlcatrazDioramaEngine {
     });
 
     this.scene = new THREE.Scene();
-    this.scene.background = this.bgInteriorWarm.clone();
-    this.scene.fog = new THREE.FogExp2(0x1b212c, 0.036);
+    this.scene.background = new THREE.Color(0x0b0f16);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(43, 9 / 16, 0.1, 90);
-    this.camera.position.set(0, 0.12, 7.45);
+    this.camera = new THREE.PerspectiveCamera(42, 9 / 16, 0.1, 60);
+    this.camera.position.set(0, 0.04, 6.45);
 
-    // --- LIGHTING RIG (warm interior tungsten vs cool twilight blue) ---
-    this.hemiLight = new THREE.HemisphereLight(0xa3c2e6, 0x3b2c1e, 1.05);
+    // Subtle paper-theater lighting rig tuned so illustrated sprites keep rich ink & natural tone
+    this.hemiLight = new THREE.HemisphereLight(0xeef4ff, 0x7b6a58, 1.35);
     this.scene.add(this.hemiLight);
 
-    this.keyMoonLight = new THREE.DirectionalLight(0xe4eeff, 1.5);
-    this.keyMoonLight.position.set(-2.8, 5.2, 6.4);
-    this.keyMoonLight.castShadow = !this.isSoftwareGl;
-    this.keyMoonLight.shadow.mapSize.set(1024, 1024);
-    this.keyMoonLight.shadow.camera.left = -5;
-    this.keyMoonLight.shadow.camera.right = 5;
-    this.keyMoonLight.shadow.camera.top = 6;
-    this.keyMoonLight.shadow.camera.bottom = -6;
-    this.keyMoonLight.shadow.bias = -0.0005;
-    this.scene.add(this.keyMoonLight);
+    this.keyLight = new THREE.DirectionalLight(0xfff6e8, 1.35);
+    this.keyLight.position.set(-1.8, 3.4, 6.8);
+    this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xffbe76, 0.9);
-    this.rimLight.position.set(3.8, 2.4, -3.5);
-    this.scene.add(this.rimLight);
+    this.warmFillLight = new THREE.PointLight(0xffb45c, 0, 14, 1.4);
+    this.warmFillLight.position.set(-1.2, 1.2, 2.2);
+    this.scene.add(this.warmFillLight);
 
-    // Warm glowing amber cutaway bulb light (#FFA94D)
-    this.interiorAmberLight = new THREE.PointLight(0xffa94d, 4.5, 16, 1.35);
-    this.interiorAmberLight.position.set(-1.3, 2.1, 1.2);
-    this.scene.add(this.interiorAmberLight);
+    // --- 5 FULL-BLEED 9:16 BACKGROUND PLANES (Z = -2.8) ---
+    this.bgPlanes = {} as Record<BackgroundAssetId, THREE.Mesh>;
+    this.bgMaterials = {} as Record<BackgroundAssetId, THREE.MeshBasicMaterial>;
 
-    // Guard's sweeping flashlight SpotLight (Beat 2)
-    this.guardSpotLight = new THREE.SpotLight(0xe6f3ff, 0, 24, Math.PI / 7.2, 0.65, 1.2);
-    this.guardSpotLight.position.set(-1.1, 0.35, 3.2);
-    this.guardSpotLight.target.position.set(0.2, -0.25, 0);
-    this.scene.add(this.guardSpotLight);
-    this.scene.add(this.guardSpotLight.target);
+    for (const bgId of BACKGROUND_ASSET_IDS) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: false,
+        depthWrite: true,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      mesh.position.set(0, 0, -2.8);
+      mesh.visible = bgId === 'bg_cell';
+      mesh.renderOrder = 0;
+      this.bgMaterials[bgId] = mat;
+      this.bgPlanes[bgId] = mesh;
+      this.scene.add(mesh);
+    }
 
-    const guardConeGeo = new THREE.ConeGeometry(0.92, 3.4, 24, 1, true);
-    guardConeGeo.translate(0, -1.7, 0);
-    guardConeGeo.rotateX(-Math.PI / 2);
-    const guardConeMat = new THREE.MeshBasicMaterial({
-      map: createVolumetricBeamTexture(),
-      color: 0xe2f2ff,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    this.guardBeamMesh = new THREE.Mesh(guardConeGeo, guardConeMat);
-    this.scene.add(this.guardBeamMesh);
+    // --- 10 CUTOUT CHARACTER / ACTION SPRITE PLANES (Z = -0.35..+0.55) ---
+    this.spritePlanes = {} as Record<SpriteCharacterId, THREE.Mesh>;
+    this.spriteMaterials = {} as Record<SpriteCharacterId, THREE.MeshStandardMaterial>;
 
-    // Warm flickering vintage lantern PointLight + glow halo (Beat 2 & 3)
-    this.lanternLight = new THREE.PointLight(0xffa33f, 0, 10, 1.5);
-    this.lanternLight.position.set(1.2, -0.4, 1.1);
-    this.scene.add(this.lanternLight);
+    for (const spId of SPRITE_ASSET_IDS) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: this.tintIndoorWarm.clone(),
+        transparent: true,
+        alphaTest: 0.05,
+        roughness: 0.92,
+        metalness: 0.0,
+        envMapIntensity: 0.2,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      mesh.visible = spId === '1b_spoon';
+      mesh.renderOrder = 5;
+      this.spriteMaterials[spId] = mat;
+      this.spritePlanes[spId] = mesh;
+      this.scene.add(mesh);
+    }
 
-    const warmGlowTex = createSoftGlowTexture(
-      'rgba(255, 226, 150, 0.95)',
-      'rgba(255, 169, 77, 0.38)',
-    );
-    this.lanternHaloSprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: warmGlowTex,
+    // --- SUBTLE ADDITIVE VOLUMETRIC BEAMS & HALOS ---
+    const beamTex = createVolumetricBeamTexture();
+
+    // Guard's flashlight cone (Beat 2) — anchored at tip (y=0) extending downward along -Y before rotation
+    const guardBeamGeo = new THREE.PlaneGeometry(1.75, 2.65);
+    guardBeamGeo.translate(0, -1.325, 0);
+    this.guardFlashlightBeam = new THREE.Mesh(
+      guardBeamGeo,
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xfff1c9,
         transparent: true,
         opacity: 0,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
       }),
     );
-    this.lanternHaloSprite.scale.set(2.35, 2.35, 1);
-    this.scene.add(this.lanternHaloSprite);
+    this.guardFlashlightBeam.visible = false;
+    this.guardFlashlightBeam.renderOrder = 8;
+    this.scene.add(this.guardFlashlightBeam);
 
-    // --- PROCEDURAL TEXTURES & ARCHITECTURE ---
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const { map: stoneMap, bumpMap: stoneBump } = createGothicStoneTextures(maxAniso);
-
-    const wallMat = new THREE.MeshStandardMaterial({
-      map: stoneMap,
-      bumpMap: stoneBump,
-      bumpScale: 0.06,
-      color: 0xd0d6e0,
-      roughness: 0.88,
-      metalness: 0.05,
-    });
-
-    this.cellWallBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(12.5, 14.5), wallMat);
-    this.cellWallBackdrop.position.set(0, 0.3, -2.55);
-    this.cellWallBackdrop.receiveShadow = true;
-    this.scene.add(this.cellWallBackdrop);
-
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: stoneMap,
-      bumpMap: stoneBump,
-      bumpScale: 0.04,
-      color: 0x9aa3b2,
-      roughness: 0.92,
-      metalness: 0.05,
-    });
-    this.cellFloorMesh = new THREE.Mesh(new THREE.PlaneGeometry(13, 10), floorMat);
-    this.cellFloorMesh.rotation.x = -Math.PI / 2;
-    this.cellFloorMesh.position.set(0, -2.42, 0.4);
-    this.cellFloorMesh.receiveShadow = true;
-    this.scene.add(this.cellFloorMesh);
-
-    this.cellSconce = buildAmberWallSconce();
-    this.cellSconce.position.set(-1.35, 2.25, -2.42);
-    this.scene.add(this.cellSconce);
-
-    // Glowing dark vent alcove teased behind the bed in Beat 3
-    this.bedVentAlcove = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.45, 1.85),
-      new THREE.MeshBasicMaterial({ color: 0x0b0e14 }),
-    );
-    this.bedVentAlcove.position.set(-1.45, 0.35, -2.48);
-    this.bedVentAlcove.visible = false;
-    this.scene.add(this.bedVentAlcove);
-
-    // Beat 1 Cracking concrete wall grille patch
-    this.crackingWall = buildCrackingWallGrilleGroup(stoneMap, stoneBump);
-    this.scene.add(this.crackingWall.group);
-
-    // Foreground prison bars
-    this.prisonBarsGroup = buildPrisonBarsGroup();
-    this.prisonBarsGroup.position.set(0, 0.1, 2.1);
-    this.scene.add(this.prisonBarsGroup);
-
-    // Beat 2 Cartoon Guard cutout + '?' and '✓' speech bubbles
-    const guardTex = createCartoonGuardTexture();
-    const guardMat = new THREE.MeshStandardMaterial({
-      map: guardTex,
-      color: 0xd8cdb9,
-      transparent: true,
-      alphaTest: 0.08,
-      roughness: 0.88,
-      metalness: 0.04,
-      envMapIntensity: 0.22,
-      side: THREE.DoubleSide,
-    });
-    this.guardPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.75), guardMat);
-    this.guardPlane.position.set(-3.2, -0.68, 2.52);
-    this.guardPlane.visible = false;
-    this.scene.add(this.guardPlane);
-
+    // Beat 2 hand-inked '?' and '✓' comic bubbles
     this.questionBubbleSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: createComicBubbleTexture('question'),
@@ -376,6 +275,7 @@ export class AlcatrazDioramaEngine {
       }),
     );
     this.questionBubbleSprite.visible = false;
+    this.questionBubbleSprite.renderOrder = 12;
     this.scene.add(this.questionBubbleSprite);
 
     this.checkBubbleSprite = new THREE.Sprite(
@@ -386,224 +286,168 @@ export class AlcatrazDioramaEngine {
       }),
     );
     this.checkBubbleSprite.visible = false;
+    this.checkBubbleSprite.renderOrder = 12;
     this.scene.add(this.checkBubbleSprite);
 
-    // Beat 4 Vent tunnel + hinged swinging vent grille
-    this.ventRig = buildVentTunnelGroup(stoneMap, stoneBump);
-    this.ventRig.group.visible = false;
-    this.scene.add(this.ventRig.group);
-
-    // Beat 5 3-Story Vertical Pipe Shaft + Procedural Climbing Inmate
-    const steamTex = createSoftGlowTexture(
-      'rgba(242, 248, 255, 0.88)',
-      'rgba(205, 224, 240, 0.30)',
+    // Warm glowing lantern halo (Beats 1, 2, 3)
+    const warmGlowTex = createSoftGlowTexture(
+      'rgba(255, 224, 145, 0.92)',
+      'rgba(255, 168, 72, 0.34)',
     );
-    this.pipeShaftRig = buildVerticalPipeShaftGroup(stoneMap, stoneBump, steamTex);
-    this.pipeShaftRig.group.visible = false;
-    this.scene.add(this.pipeShaftRig.group);
-
-    const climberTex = createClimbingInmateTexture();
-    const climberMat = new THREE.MeshStandardMaterial({
-      map: climberTex,
-      color: 0xdfccb4,
-      transparent: true,
-      alphaTest: 0.08,
-      roughness: 0.88,
-      metalness: 0.04,
-      envMapIntensity: 0.22,
-      side: THREE.DoubleSide,
-    });
-    this.climberPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 3.15), climberMat);
-    this.climberPlane.visible = false;
-    this.scene.add(this.climberPlane);
-
-    // Beat 6 Moonlit Rooftop + Watchtowers + Drainpipe
-    this.rooftopRig = buildRooftopAndDrainpipeGroup(stoneMap, stoneBump);
-    this.rooftopRig.group.visible = false;
-    this.scene.add(this.rooftopRig.group);
-
-    // --- BEAT 7 & 8 OCEAN + LIGHTHOUSE + AERIAL ESCAPE ROUTE MAP ---
-    this.oceanGroup = new THREE.Group();
-    this.oceanGroup.visible = false;
-
-    const oceanGeo = new THREE.PlaneGeometry(28, 28, 54, 42);
-    oceanGeo.rotateX(-Math.PI / 2);
-    this.oceanBasePositions = new Float32Array(
-      (oceanGeo.attributes.position.array as Float32Array).length,
-    );
-    this.oceanBasePositions.set(oceanGeo.attributes.position.array as Float32Array);
-
-    const oceanTex = createGothicOceanTexture(maxAniso);
-    const oceanMat = new THREE.MeshStandardMaterial({
-      map: oceanTex,
-      color: 0x9bc4de,
-      emissive: 0x091c2c,
-      emissiveIntensity: 0.62,
-      roughness: 0.44,
-      metalness: 0.16,
-    });
-    this.oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-    this.oceanMesh.position.set(0, -1.32, -2.5);
-    this.oceanGroup.add(this.oceanMesh);
-
-    const moonTex = createSoftGlowTexture(
-      'rgba(232, 242, 255, 0.94)',
-      'rgba(130, 175, 218, 0.28)',
-    );
-    this.moonSprite = new THREE.Sprite(
+    this.lanternHaloSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
-        map: moonTex,
+        map: warmGlowTex,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
       }),
     );
-    this.moonSprite.scale.set(5.2, 5.2, 1);
-    this.moonSprite.position.set(-1.35, 3.6, -12.2);
-    this.oceanGroup.add(this.moonSprite);
+    this.lanternHaloSprite.renderOrder = 7;
+    this.scene.add(this.lanternHaloSprite);
 
-    this.lighthouseRig = buildAlcatrazLighthouseGroup();
-    this.lighthouseRig.group.position.set(1.25, -0.25, -9.2);
-    this.lighthouseRig.group.scale.setScalar(0.84);
-    this.oceanGroup.add(this.lighthouseRig.group);
-
-    this.bayExtras = buildBayMapExtrasGroup();
-    this.oceanGroup.add(this.bayExtras.skylineGroup);
-    this.bayExtras.routeDashes.forEach((d) => this.oceanGroup.add(d));
-    this.oceanGroup.add(this.bayExtras.miniRaftMarker);
-    this.oceanGroup.add(this.bayExtras.bobbingOarGroup);
-
-    const mistTex = createSoftGlowTexture(
-      'rgba(188, 215, 232, 0.36)',
-      'rgba(135, 175, 200, 0.14)',
+    // Dramatic spotlight halo behind 0.png (Beat 8 finale)
+    const coolSpotTex = createSoftGlowTexture(
+      'rgba(220, 236, 255, 0.72)',
+      'rgba(130, 170, 215, 0.22)',
     );
-    for (let i = 0; i < 8; i++) {
+    this.spotlightHaloSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: coolSpotTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.spotlightHaloSprite.renderOrder = 3;
+    this.scene.add(this.spotlightHaloSprite);
+
+    // Rooftop watchtower moonlight beam overlay (Beat 6)
+    const roofBeamGeo = new THREE.PlaneGeometry(2.6, 5.2);
+    roofBeamGeo.translate(0, -2.6, 0);
+    this.rooftopBeamMesh = new THREE.Mesh(
+      roofBeamGeo,
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xd9ecff,
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.rooftopBeamMesh.visible = false;
+    this.rooftopBeamMesh.renderOrder = 2;
+    this.scene.add(this.rooftopBeamMesh);
+
+    // Alcatraz lighthouse searchlight sweep aligned to lighthouse top in bg_bay.png (Beats 7A & 8)
+    const lhBeamGeo = new THREE.PlaneGeometry(2.8, 6.2);
+    lhBeamGeo.translate(0, -3.1, 0);
+    this.lighthouseBeamMesh = new THREE.Mesh(
+      lhBeamGeo,
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0xe6f4ff,
+        transparent: true,
+        opacity: 0.38,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.lighthouseBeamMesh.visible = false;
+    this.lighthouseBeamMesh.renderOrder = 2;
+    this.scene.add(this.lighthouseBeamMesh);
+
+    // Drifting translucent sea mist wisps (Beats 7A & 8)
+    const mistTex = createSoftGlowTexture(
+      'rgba(198, 224, 240, 0.38)',
+      'rgba(145, 185, 210, 0.14)',
+    );
+    for (let i = 0; i < 6; i++) {
       const sp = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: mistTex,
           transparent: true,
-          opacity: 0.42,
+          opacity: 0.36,
           depthWrite: false,
         }),
       );
-      sp.scale.set(5.4 + (i % 3) * 1.4, 2.2 + (i % 2) * 0.7, 1);
-      sp.position.set(
-        -3.5 + i * 1.1,
-        -1.05 + (i % 3) * 0.65,
-        -4.8 + (i % 4) * 1.65,
-      );
+      sp.visible = false;
+      sp.renderOrder = 3;
       this.seaMistSprites.push(sp);
-      this.oceanGroup.add(sp);
+      this.scene.add(sp);
     }
 
-    this.scene.add(this.oceanGroup);
-
-    // --- 2.5D SPRITE PLANES (0..5) WITH LOW envMapIntensity (0.22) SO IBL NEVER WASHES THEM OUT ---
-    this.spritePlanes = {} as Record<SpriteSlotId, THREE.Mesh>;
-    this.spriteMaterials = {} as Record<SpriteSlotId, THREE.MeshStandardMaterial>;
-
-    for (const slot of [0, 1, 2, 3, 4, 5] as SpriteSlotId[]) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: this.tintIndoorWarm.clone(),
-        transparent: true,
-        alphaTest: 0.06,
-        roughness: 0.9,
-        metalness: 0.02,
-        envMapIntensity: 0.22,
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-      mesh.visible = slot === 1;
-      mesh.castShadow = !this.isSoftwareGl;
-      mesh.receiveShadow = true;
-      this.spriteMaterials[slot] = mat;
-      this.spritePlanes[slot] = mesh;
-      this.scene.add(mesh);
-    }
-
-    const shadowTex = createContactShadowTexture();
-    this.contactShadowMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.8, 1.05),
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        opacity: 0.52,
-        depthWrite: false,
-      }),
+    // Soft rising white steam puffs (Beat 5 pipe climb)
+    const steamTex = createSoftGlowTexture(
+      'rgba(245, 250, 255, 0.78)',
+      'rgba(205, 224, 242, 0.24)',
     );
-    this.contactShadowMesh.rotation.x = -Math.PI / 2;
-    this.contactShadowMesh.position.set(0, -2.38, 0.05);
-    this.scene.add(this.contactShadowMesh);
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: steamTex,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      );
+      sp.visible = false;
+      sp.renderOrder = 4;
+      this.steamPuffSprites.push(sp);
+      this.scene.add(sp);
+    }
 
-    // --- BEAT 1: 3D CONCRETE CHUNKS & BURSTING MORTAR DUST ---
-    const debrisCount = 64;
-    const debrisGeo = new THREE.DodecahedronGeometry(0.038, 0);
-    const debrisMat = new THREE.MeshStandardMaterial({
-      color: 0x8f877b,
-      roughness: 0.94,
-      metalness: 0.04,
-    });
-    this.debrisMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, debrisCount);
-    this.debrisMesh.frustumCulled = false;
-
+    // Deterministic RNG for delicate 3D particles
     let seed = 6211;
     const rand = () => {
       seed = (seed * 48271) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
-    for (let i = 0; i < debrisCount; i++) {
-      this.debrisSeeds.push({
-        vx: -0.65 - rand() * 1.55,
-        vy: 0.15 + rand() * 1.45,
-        vz: 0.9 + rand() * 2.25,
-        rx: (rand() - 0.5) * 12,
-        ry: (rand() - 0.5) * 12,
-        scale: 0.45 + rand() * 0.95,
-        strikeIdx: i % SPOON_STRIKE_TIMES.length,
-        delay: rand() * 0.04,
-      });
-    }
-    this.scene.add(this.debrisMesh);
-
-    const chipDustCount = 150;
+    // Beat 1: Subtle 3D mortar dust puffs bursting from the right wall edge
+    const chipDustCount = 96;
     const chipDustPos = new Float32Array(chipDustCount * 3);
     this.chipDustBase = new Float32Array(chipDustCount * 4);
     for (let i = 0; i < chipDustCount; i++) {
-      this.chipDustBase[i * 4 + 0] = -0.45 - rand() * 2.4;
-      this.chipDustBase[i * 4 + 1] = -0.25 + rand() * 1.85;
-      this.chipDustBase[i * 4 + 2] = 0.8 + rand() * 3.1;
+      this.chipDustBase[i * 4 + 0] = -0.45 - rand() * 1.95; // burst leftward off right wall
+      this.chipDustBase[i * 4 + 1] = -0.35 + rand() * 1.45;
+      this.chipDustBase[i * 4 + 2] = 0.25 + rand() * 1.25;
       this.chipDustBase[i * 4 + 3] = i % SPOON_STRIKE_TIMES.length;
     }
     const chipDustGeo = new THREE.BufferGeometry();
     chipDustGeo.setAttribute('position', new THREE.BufferAttribute(chipDustPos, 3));
-    const dustSpriteTex = createSoftGlowTexture(
-      'rgba(232, 222, 204, 0.88)',
-      'rgba(186, 175, 158, 0.25)',
+    const dustTex = createSoftGlowTexture(
+      'rgba(236, 224, 202, 0.85)',
+      'rgba(190, 178, 158, 0.24)',
     );
     this.chipDustPoints = new THREE.Points(
       chipDustGeo,
       new THREE.PointsMaterial({
-        map: dustSpriteTex,
-        size: 0.26,
+        map: dustTex,
+        size: 0.2,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.72,
         depthWrite: false,
       }),
     );
+    this.chipDustPoints.renderOrder = 9;
     this.scene.add(this.chipDustPoints);
 
-    // --- AMBIENT FLOATING WARM DUST MOTES ---
-    const moteCount = 120;
+    // Floating warm indoor dust motes (Beats 2, 3, 4)
+    const moteCount = 72;
     const motePos = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
       const s: DustSeed = {
-        x: (rand() - 0.5) * 5.2,
-        y: (rand() - 0.5) * 6.4,
-        z: -1.4 + rand() * 3.8,
-        speedY: 0.14 + rand() * 0.24,
+        x: (rand() - 0.5) * 3.6,
+        y: (rand() - 0.5) * 5.2,
+        z: -1.1 + rand() * 2.1,
+        speedY: 0.12 + rand() * 0.2,
         driftPhase: rand() * Math.PI * 2,
-        driftAmp: 0.08 + rand() * 0.22,
+        driftAmp: 0.06 + rand() * 0.16,
       };
       this.ambientDustSeeds.push(s);
       motePos[i * 3 + 0] = s.x;
@@ -616,47 +460,49 @@ export class AlcatrazDioramaEngine {
       moteGeo,
       new THREE.PointsMaterial({
         map: warmGlowTex,
-        color: 0xffdca8,
-        size: 0.14,
+        color: 0xffdea8,
+        size: 0.1,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.6,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
+    this.ambientDustPoints.renderOrder = 8;
     this.scene.add(this.ambientDustPoints);
 
-    // --- BEAT 7: CARTOON WHITE WATER-SPLASH PARTICLES AROUND PADDLES ---
-    const splashCount = 80;
+    // Beat 7A: Delicate sea-spray droplets splashing around the raft oars
+    const splashCount = 56;
     const splashPos = new Float32Array(splashCount * 3);
     for (let i = 0; i < splashCount; i++) {
       const side: -1 | 1 = i % 2 === 0 ? -1 : 1;
       this.waterSplashSeeds.push({
         side,
-        vx: side * (0.45 + rand() * 1.1),
-        vy: 0.8 + rand() * 1.5,
-        vz: 0.25 + rand() * 1.1,
+        vx: side * (0.35 + rand() * 0.9),
+        vy: 0.65 + rand() * 1.15,
+        vz: 0.15 + rand() * 0.65,
         phaseOffset: rand(),
       });
     }
     const splashGeo = new THREE.BufferGeometry();
     splashGeo.setAttribute('position', new THREE.BufferAttribute(splashPos, 3));
     const splashTex = createSoftGlowTexture(
-      'rgba(245, 252, 255, 0.96)',
-      'rgba(180, 224, 244, 0.45)',
+      'rgba(244, 252, 255, 0.94)',
+      'rgba(182, 224, 244, 0.36)',
     );
     this.waterSplashPoints = new THREE.Points(
       splashGeo,
       new THREE.PointsMaterial({
         map: splashTex,
         color: 0xf0f9ff,
-        size: 0.22,
+        size: 0.16,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.78,
         depthWrite: false,
       }),
     );
     this.waterSplashPoints.visible = false;
+    this.waterSplashPoints.renderOrder = 9;
     this.scene.add(this.waterSplashPoints);
 
     if (!this.isSoftwareGl) {
@@ -674,45 +520,76 @@ export class AlcatrazDioramaEngine {
     }
   }
 
-  public setSpriteCanvas(slot: SpriteSlotId, canvas: HTMLCanvasElement): void {
+  public setAssetCanvas(slotId: AssetSlotId, canvas: HTMLCanvasElement): void {
     if (this.disposed) return;
-    const prev = this.spriteTextures[slot];
-    if (prev) prev.dispose();
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
 
-    this.spriteTextures[slot] = tex;
-    this.spriteAspects[slot] =
-      canvas.height > 0 ? canvas.width / canvas.height : 0.5625;
+    const aspect = canvas.height > 0 ? canvas.width / canvas.height : 9 / 16;
 
-    const mat = this.spriteMaterials[slot];
-    mat.map = tex;
-    mat.needsUpdate = true;
+    if (this.isBackgroundId(slotId)) {
+      const prev = this.bgTextures[slotId];
+      if (prev) prev.dispose();
+      this.bgTextures[slotId] = tex;
+      this.bgAspects[slotId] = aspect;
+      const mat = this.bgMaterials[slotId];
+      mat.map = tex;
+      mat.needsUpdate = true;
+    } else {
+      const prev = this.spriteTextures[slotId];
+      if (prev) prev.dispose();
+      this.spriteTextures[slotId] = tex;
+      this.spriteAspects[slotId] = aspect;
+      const mat = this.spriteMaterials[slotId];
+      mat.map = tex;
+      mat.needsUpdate = true;
+    }
 
-    this.applySpriteBaseScale(slot);
+    this.applyTimelineState(this.currentTime);
     this.requestRender();
   }
 
-  private getSpriteBaseDimensions(slot: SpriteSlotId): [number, number] {
-    const aspect = this.spriteAspects[slot];
-    const baseHeights: Record<SpriteSlotId, number> = {
-      0: 4.55,
-      1: 5.0,
-      2: 4.95,
-      3: 5.05,
-      4: 4.85,
-      5: 4.75,
-    };
-    const h = baseHeights[slot];
-    return [h * aspect, h];
+  private isBackgroundId(id: AssetSlotId): id is BackgroundAssetId {
+    return (BACKGROUND_ASSET_IDS as string[]).includes(id);
   }
 
-  private applySpriteBaseScale(slot: SpriteSlotId, sx = 1, sy = 1): void {
-    const [w, h] = this.getSpriteBaseDimensions(slot);
-    this.spritePlanes[slot].scale.set(w * sx, h * sy, 1);
+  /**
+   * Scales a background plane at Z to cover the 9:16 frustum edge-to-edge times `cropFactor`.
+   * Using >= 1.06x center-crops the outer 3% border (cleanly removing any corner sparkle).
+   */
+  private applyBackgroundScale(
+    id: BackgroundAssetId,
+    planeZ: number,
+    cropFactor: number,
+  ): void {
+    const camZ = 6.45;
+    const dist = Math.max(1, camZ - planeZ);
+    const visH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(42 / 2));
+    const visW = visH * (9 / 16);
+    const aspect = this.bgAspects[id] || 9 / 16;
+
+    let h = visH * cropFactor;
+    let w = h * aspect;
+    if (w < visW * cropFactor) {
+      w = visW * cropFactor;
+      h = w / aspect;
+    }
+    this.bgPlanes[id].scale.set(w, h, 1);
+  }
+
+  private applySpriteScale(
+    slot: SpriteCharacterId,
+    baseHeight: number,
+    sx = 1,
+    sy = 1,
+  ): void {
+    const aspect = this.spriteAspects[slot] || 9 / 16;
+    this.spritePlanes[slot].scale.set(baseHeight * aspect * sx, baseHeight * sy, 1);
   }
 
   public resize(width: number, height: number): void {
@@ -727,7 +604,6 @@ export class AlcatrazDioramaEngine {
   }
 
   public setPlaying(playing: boolean): void {
-    this.isPlaying = playing;
     if (playing) {
       this.requestRender();
     }
@@ -840,12 +716,11 @@ export class AlcatrazDioramaEngine {
   }
 
   /**
-   * Deterministically updates all 8 cutaway diorama beats for timestamp `t` (0.0s .. 34.0s).
+   * Deterministically updates all 8 multi-layer 2.5D paper-theater beats for timestamp `t` (0.0s..34.0s).
    */
   private applyTimelineState(t: number): void {
     const { scene: beat, localTime, progress } = getSceneAtTime(t);
     const camPose = evaluateCameraRig(t);
-    const fog = this.scene.fog as THREE.FogExp2;
 
     // 1. Update Camera Pose
     this.camera.position.set(camPose.posX, camPose.posY, camPose.posZ);
@@ -856,624 +731,553 @@ export class AlcatrazDioramaEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    // 2. Reset all stage layers
-    for (const slot of [0, 1, 2, 3, 4, 5] as SpriteSlotId[]) {
-      this.spritePlanes[slot].visible = false;
-      this.spritePlanes[slot].rotation.set(0, 0, 0);
-      this.spritePlanes[slot].position.set(0, 0, 0);
-      this.applySpriteBaseScale(slot, 1, 1);
+    // 2. Reset all background & foreground planes and FX layers
+    for (const bgId of BACKGROUND_ASSET_IDS) {
+      this.bgPlanes[bgId].visible = false;
+      this.bgPlanes[bgId].position.set(0, 0, -2.8);
+      this.bgMaterials[bgId].color.copy(this.tintBgNormal);
+    }
+    for (const spId of SPRITE_ASSET_IDS) {
+      this.spritePlanes[spId].visible = false;
+      this.spritePlanes[spId].position.set(0, 0, 0);
+      this.spritePlanes[spId].rotation.set(0, 0, 0);
+      this.spriteMaterials[spId].opacity = 1;
+      this.spriteMaterials[spId].color.copy(this.tintIndoorWarm);
     }
 
-    this.cellWallBackdrop.visible = false;
-    this.cellFloorMesh.visible = false;
-    this.cellSconce.visible = false;
-    this.bedVentAlcove.visible = false;
-    this.crackingWall.group.visible = false;
-    this.prisonBarsGroup.visible = false;
-    this.guardPlane.visible = false;
+    this.guardFlashlightBeam.visible = false;
     this.questionBubbleSprite.visible = false;
     this.checkBubbleSprite.visible = false;
-    this.ventRig.group.visible = false;
-    this.pipeShaftRig.group.visible = false;
-    this.climberPlane.visible = false;
-    this.rooftopRig.group.visible = false;
-    this.oceanGroup.visible = false;
-    this.debrisMesh.visible = false;
+    this.lanternHaloSprite.visible = false;
+    this.spotlightHaloSprite.visible = false;
+    this.rooftopBeamMesh.visible = false;
+    this.lighthouseBeamMesh.visible = false;
+    this.seaMistSprites.forEach((sp) => (sp.visible = false));
+    this.steamPuffSprites.forEach((sp) => (sp.visible = false));
     this.chipDustPoints.visible = false;
-    this.contactShadowMesh.visible = false;
     this.ambientDustPoints.visible = false;
     this.waterSplashPoints.visible = false;
-    this.guardSpotLight.intensity = 0;
-    this.guardBeamMesh.visible = false;
-    this.lanternLight.intensity = 0;
-    (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity = 0;
-    this.interiorAmberLight.intensity = 0;
+    this.warmFillLight.intensity = 0;
 
-    // 3. Per-Beat High-Energy Choreography
+    // 3. Per-Beat Multi-Layer 2.5D Paper-Theater Choreography
     switch (beat.id) {
       case 'hook-excavation': {
-        this.scene.background = this.bgInteriorWarm;
-        fog.color.copy(this.bgInteriorWarm);
-        fog.density = 0.032;
-
-        this.cellWallBackdrop.visible = true;
-        this.cellFloorMesh.visible = true;
-        this.cellSconce.visible = true;
-        this.crackingWall.group.visible = true;
-        this.prisonBarsGroup.visible = true;
-        this.prisonBarsGroup.position.set(-0.55 + progress * 0.25, 0.1, 2.35);
-
-        // Animate 3D concrete wall grille visibly cracking wider across 0.0–3.5s
-        const crack = evaluateExcavationCrackProgress(t);
-        this.crackingWall.leftSlab.position.set(1.52 - crack * 0.18, 0.35 + crack * 0.08, -0.08);
-        this.crackingWall.leftSlab.rotation.z = crack * 0.16;
-        this.crackingWall.rightSlab.position.set(2.15 + crack * 0.22, 0.2 - crack * 0.1, -0.05);
-        this.crackingWall.rightSlab.rotation.z = -crack * 0.18;
-        this.crackingWall.grilleMesh.position.set(
-          1.62 + crack * 0.22,
-          0.48 - crack * 0.38,
-          0.24 + crack * 0.25,
+        // Background (Z = -2.8): bg_cell.png with slow creeping zoom + subtle warm lantern pulse
+        const bg = this.bgPlanes.bg_cell;
+        bg.visible = true;
+        bg.position.set(0, 0, -2.8);
+        this.applyBackgroundScale('bg_cell', -2.8, 1.12 + progress * 0.08);
+        const lanternPulse = 0.94 + Math.sin(t * 7.5) * 0.06;
+        this.bgMaterials.bg_cell.color.setRGB(
+          1.0 * lanternPulse,
+          0.98 * lanternPulse,
+          0.95 * lanternPulse,
         );
-        this.crackingWall.grilleMesh.rotation.set(crack * 0.28, -crack * 0.55, -crack * 0.42);
-        this.crackingWall.darkCavity.scale.set(0.35 + crack * 0.95, 0.4 + crack * 0.78, 1);
 
-        // Lively comic squash-and-stretch + energetic lunging recoil on 1.png!
-        const s1 = this.spritePlanes[1];
-        s1.visible = true;
-        this.spriteMaterials[1].color.copy(this.tintIndoorWarm);
+        // Warm lantern pulse aligned to the illustrated lantern on upper-left of bg_cell.png
+        this.lanternHaloSprite.visible = true;
+        this.lanternHaloSprite.position.set(-1.18, 1.05, -2.62);
+        this.lanternHaloSprite.scale.setScalar(2.4 + Math.sin(t * 9.2) * 0.18);
+        (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity =
+          0.34 + Math.sin(t * 11.4) * 0.07;
+
+        // Foreground (Z = +0.25): TRUE 2-FRAME ANIMATION alternating 1b_spoon.png <-> 1.png
+        // CRITICAL ALIGNMENT: Both have the illustrated stone wall along their RIGHT edge.
+        // Positioned flush against / slightly past the right edge of the 9:16 viewport!
+        const activeFrame = evaluateSpoonFrame(t);
         const strike = evaluateSpoonStrikeImpulse(t);
-        const lungeX = strike * 0.26 - Math.sin(t * 9.5) * 0.04;
-        const squashX = 1 + strike * 0.12;
-        const stretchY = 1 - strike * 0.095;
-        this.applySpriteBaseScale(1, squashX, stretchY);
-        s1.position.set(-0.08 + lungeX, -0.06 - strike * 0.06, 0.18);
-        s1.rotation.z = -strike * 0.11 + 0.02;
+        const sp = this.spritePlanes[activeFrame];
+        sp.visible = true;
+        this.spriteMaterials[activeFrame].color.copy(this.tintIndoorWarm);
+        const recoilScaleX = 1 + strike * 0.03;
+        const recoilScaleY = 1 - strike * 0.025;
+        this.applySpriteScale(activeFrame, 4.92, recoilScaleX, recoilScaleY);
+        sp.position.set(0.17 + strike * 0.04, -0.08 - strike * 0.03, 0.25);
+        sp.rotation.z = activeFrame === '1' ? -strike * 0.028 : 0.012;
 
-        this.contactShadowMesh.visible = true;
-        this.contactShadowMesh.position.set(-0.18, -2.36, 0.18);
+        // Warm indoor lighting
+        this.hemiLight.intensity = 1.35;
+        this.keyLight.color.setHex(0xfff1dc);
+        this.keyLight.intensity = 1.38 + strike * 0.22;
+        this.warmFillLight.position.set(-1.1, 1.0, 1.8);
+        this.warmFillLight.intensity = 1.8;
 
-        // Rich readable cutaway lighting with warm glowing wall bulb
-        this.hemiLight.intensity = 1.08;
-        this.keyMoonLight.color.setHex(0xdfe9f8);
-        this.keyMoonLight.intensity = 1.55 + strike * 0.45;
-        this.keyMoonLight.position.set(-2.4, 4.8, 6.2);
-        this.rimLight.color.setHex(0xffb866);
-        this.rimLight.intensity = 1.1;
-        this.interiorAmberLight.position.set(-1.35, 2.2, 0.6);
-        this.interiorAmberLight.intensity = 6.2;
-
-        this.debrisMesh.visible = true;
+        // Subtle 3D mortar dust puffs bursting from the right wall edge
         this.chipDustPoints.visible = true;
-        this.updateSpoonDebrisAndDust(t);
+        this.updateSpoonDust(t);
         break;
       }
 
       case 'guard-patrol': {
         const patrol = evaluateGuardPatrolState(t);
-        this.scene.background = this.bgInteriorWarm;
-        fog.color.copy(this.bgInteriorWarm);
-        fog.density = 0.036;
 
-        this.cellWallBackdrop.visible = true;
-        this.cellFloorMesh.visible = true;
-        this.cellSconce.visible = true;
-        this.prisonBarsGroup.visible = true;
-        this.prisonBarsGroup.position.set(0.0, 0.1, 1.95);
+        // Background (Z = -2.8): bg_cell.png slightly dimmed for nighttime patrol mood
+        const bg = this.bgPlanes.bg_cell;
+        bg.visible = true;
+        bg.position.set(0, 0, -2.8);
+        this.applyBackgroundScale('bg_cell', -2.8, 1.16);
+        this.bgMaterials.bg_cell.color.setHex(0xc8d2df);
 
-        // Bed sprite (2.png) inside cutaway cell — dimmed in shadows so sweeping flashlight DRAMATICALLY lights it up!
-        const s2 = this.spritePlanes[2];
-        s2.visible = true;
-        s2.position.set(0.22, -0.45, 0.15);
-        this._tintA.copy(this.tintGuardShadow).lerp(this.tintGuardBeamLit, patrol.bedSpotLit);
-        this.spriteMaterials[2].color.copy(this._tintA);
+        // Midground (Z = -0.35, right-of-center): 2.png decoy dummy head on bed
+        // Dimmed in night shadow until guard's flashlight beam lands on it!
+        const bed = this.spritePlanes['2'];
+        bed.visible = true;
+        this.applySpriteScale('2', 3.36, 1, 1);
+        bed.position.set(0.62, -0.44, -0.35);
+        this._tintTemp
+          .copy(this.tintGuardShadow)
+          .lerp(this.tintGuardBeamLit, patrol.bedSpotLit);
+        this.spriteMaterials['2'].color.copy(this._tintTemp);
 
-        // Animated hand-inked Cartoon Guard walking in corridor outside bars (framed inside 9:16)
-        const visualGuardX = patrol.guardX + 0.48;
-        this.guardPlane.visible = true;
-        this.guardPlane.position.set(visualGuardX, -0.72 + patrol.bobY, 2.48);
-        this.guardPlane.rotation.z = patrol.tiltZ;
+        // Warm subtle lantern glow on the bedside lantern of 2.png
+        this.lanternHaloSprite.visible = true;
+        this.lanternHaloSprite.position.set(1.32, -0.58, -0.25);
+        this.lanternHaloSprite.scale.setScalar(1.35);
+        (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity =
+          0.32 + Math.sin(t * 14) * 0.05;
 
-        // '?' and '✓' comic speech bubbles popping cleanly above guard's cap
+        // Foreground (Z = +0.55): Real illustrated guard.png with lively bouncy walk bob + tilt
+        const guard = this.spritePlanes.guard;
+        guard.visible = true;
+        this.applySpriteScale('guard', 3.4, 1, 1);
+        const guardY = -0.42 + patrol.bobY;
+        guard.position.set(patrol.guardX, guardY, 0.55);
+        guard.rotation.z = patrol.tiltZ;
+        this.spriteMaterials.guard.color.copy(this.tintIndoorWarm);
+
+        // Soft additive volumetric flashlight cone originating right from guard.png's flashlight tip
+        if (patrol.flashlightIntensity > 0.03) {
+          const tipX = patrol.guardX + 0.7;
+          const tipY = guardY + 0.02;
+          const dx = patrol.flashlightAimX - tipX;
+          const dy = patrol.flashlightAimY - tipY;
+          const angle = Math.atan2(dy, dx) + Math.PI / 2;
+
+          this.guardFlashlightBeam.visible = true;
+          this.guardFlashlightBeam.position.set(tipX, tipY, 0.42);
+          this.guardFlashlightBeam.rotation.set(0, 0, angle);
+          (this.guardFlashlightBeam.material as THREE.MeshBasicMaterial).opacity =
+            0.34 * patrol.flashlightIntensity;
+        }
+
+        // Crisp hand-inked '?' then cheerful green '✓' comic bubbles above guard's head
         if (patrol.questionBubble > 0.02) {
           this.questionBubbleSprite.visible = true;
-          this.questionBubbleSprite.position.set(visualGuardX + 0.12, 1.05 + patrol.bobY, 2.68);
-          this.questionBubbleSprite.scale.setScalar(0.92 * patrol.questionBubble);
+          this.questionBubbleSprite.position.set(
+            patrol.guardX + 0.06,
+            guardY + 1.56,
+            0.72,
+          );
+          this.questionBubbleSprite.scale.setScalar(0.76 * patrol.questionBubble);
         }
         if (patrol.checkBubble > 0.02) {
           this.checkBubbleSprite.visible = true;
-          this.checkBubbleSprite.position.set(visualGuardX + 0.12, 1.05 + patrol.bobY, 2.68);
-          this.checkBubbleSprite.scale.setScalar(0.95 * patrol.checkBubble);
+          this.checkBubbleSprite.position.set(
+            patrol.guardX + 0.06,
+            guardY + 1.56,
+            0.72,
+          );
+          this.checkBubbleSprite.scale.setScalar(0.8 * patrol.checkBubble);
         }
 
-        // Sweeping flashlight originating right from the cartoon guard's hand and shining onto the bed!
-        this.guardSpotLight.position.set(visualGuardX + 0.68, -0.52 + patrol.bobY, 2.52);
-        this.guardSpotLight.target.position.set(patrol.flashlightAimX + 0.18, patrol.flashlightAimY, 0.15);
-        this.guardSpotLight.target.updateMatrixWorld();
-        this.guardSpotLight.intensity = 30 * patrol.flashlightIntensity;
-
-        if (patrol.flashlightIntensity > 0.04) {
-          this.guardBeamMesh.visible = true;
-          this.guardBeamMesh.position.copy(this.guardSpotLight.position);
-          this.guardBeamMesh.lookAt(this.guardSpotLight.target.position);
-          (this.guardBeamMesh.material as THREE.MeshBasicMaterial).opacity =
-            0.38 * patrol.flashlightIntensity;
-        }
-
-        // Balanced corridor + lantern ambient so hallway & cutaway cell stay readable
-        this.hemiLight.intensity = 0.72;
-        this.keyMoonLight.color.setHex(0xa8c4e5);
-        this.keyMoonLight.intensity = 0.88;
-        this.rimLight.color.setHex(0xffb566);
-        this.rimLight.intensity = 0.6;
-        this.interiorAmberLight.position.set(-1.35, 2.2, 0.2);
-        this.interiorAmberLight.intensity = 3.2;
-
-        const flicker = 0.9 + Math.sin(t * 17) * 0.08;
-        this.lanternLight.position.set(1.35, -0.7, 0.95);
-        this.lanternLight.intensity = 3.8 * flicker;
-        this.lanternHaloSprite.position.set(1.32, -0.68, 0.25);
-        (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity = 0.42 * flicker;
-
+        this.hemiLight.intensity = 1.2;
+        this.keyLight.color.setHex(0xdbe8f8);
+        this.keyLight.intensity = 1.25;
         this.ambientDustPoints.visible = true;
-        this.updateAmbientDust(t, 0.48);
+        this.updateAmbientDust(t, 0.42);
         break;
       }
 
       case 'decoy-callouts': {
-        this.scene.background = this.bgInteriorWarm;
-        fog.color.copy(this.bgInteriorWarm);
-        fog.density = 0.036;
+        // Background (Z = -2.8): bg_cell.png softly darkened (0x8892a0) for clear foreground focus
+        const bg = this.bgPlanes.bg_cell;
+        bg.visible = true;
+        bg.position.set(0, 0, -2.8);
+        this.applyBackgroundScale('bg_cell', -2.8, 1.18 + progress * 0.08);
+        this.bgMaterials.bg_cell.color.copy(this.tintBgDecoyFocus);
 
-        this.cellWallBackdrop.visible = true;
-        this.cellFloorMesh.visible = true;
-        this.cellSconce.visible = true;
-        this.bedVentAlcove.visible = true; // Dark vent opening teased behind bed wall!
-        this.prisonBarsGroup.visible = true;
-        this.prisonBarsGroup.position.set(-0.45 - progress * 0.3, 0.15, 2.35);
+        // Foreground (Z = +0.2): Snappy spring-zoom into 2.png
+        const springPop = easeOutBack(Math.min(1, localTime / 0.46));
+        const bed = this.spritePlanes['2'];
+        bed.visible = true;
+        this.applySpriteScale(
+          '2',
+          4.15 * (0.9 + 0.1 * Math.min(1.06, springPop)),
+          1,
+          1,
+        );
+        bed.position.set(0.0, -0.26, 0.2);
+        this.spriteMaterials['2'].color.copy(this.tintIndoorWarm);
 
-        const s2 = this.spritePlanes[2];
-        s2.visible = true;
-        s2.position.set(0.05, -0.35, 0.15);
-        this.spriteMaterials[2].color.copy(this.tintIndoorWarm);
-
+        // Warm flickering amber lantern halo on right side of 2.png
         const flicker =
-          1.0 + Math.sin(t * 14.3) * 0.12 + Math.cos(t * 28.5) * 0.07;
+          0.95 + Math.sin(t * 14.3) * 0.09 + Math.cos(t * 27.1) * 0.05;
+        this.lanternHaloSprite.visible = true;
+        this.lanternHaloSprite.position.set(0.92, -0.45, 0.28);
+        this.lanternHaloSprite.scale.setScalar(2.15 * flicker);
+        (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity =
+          0.52 * flicker;
 
-        this.hemiLight.intensity = 0.82;
-        this.keyMoonLight.color.setHex(0xc8dcf5);
-        this.keyMoonLight.intensity = 1.05;
-        this.rimLight.color.setHex(0xffa94d);
-        this.rimLight.intensity = 1.35 * flicker;
-        this.interiorAmberLight.position.set(-1.35, 2.2, 0.4);
-        this.interiorAmberLight.intensity = 4.6;
-
-        this.lanternLight.position.set(1.2, -0.58, 1.15);
-        this.lanternLight.intensity = 9.5 * flicker;
-        this.lanternHaloSprite.position.set(1.18, -0.58, 0.26);
-        this.lanternHaloSprite.scale.setScalar(2.45 * (0.95 + flicker * 0.06));
-        (this.lanternHaloSprite.material as THREE.SpriteMaterial).opacity = 0.62;
+        this.hemiLight.intensity = 1.3;
+        this.keyLight.color.setHex(0xffefd6);
+        this.keyLight.intensity = 1.38;
+        this.warmFillLight.position.set(0.95, -0.4, 1.6);
+        this.warmFillLight.intensity = 2.6 * flicker;
 
         this.ambientDustPoints.visible = true;
-        this.updateAmbientDust(t, 0.85);
+        this.updateAmbientDust(t, 0.7);
         break;
       }
 
       case 'vent-crawl': {
-        this.scene.background = this.bgVentWarm;
-        fog.color.copy(this.bgVentWarm);
-        fog.density = 0.04;
+        // Background (Z = -2.8): bg_cell.png zoomed & slightly darkened for tunnel depth
+        const bg = this.bgPlanes.bg_cell;
+        bg.visible = true;
+        bg.position.set(-0.18 + progress * 0.36, 0.08, -2.8);
+        this.applyBackgroundScale('bg_cell', -2.8, 1.28 + progress * 0.08);
+        this.bgMaterials.bg_cell.color.copy(this.tintBgVentDepth);
 
-        this.cellWallBackdrop.visible = true;
-        this.ventRig.group.visible = true;
-        this.ventRig.group.rotation.y = (progress - 0.5) * 0.18;
-        // Swinging loose hinged rusty vent grille
-        this.ventRig.hingedGrillePivot.rotation.y =
-          -1.05 + Math.sin(localTime * 3.4) * 0.22;
+        // Foreground (Z = +0.3): 3.png winking hero with energetic cartoon squash-and-stretch wiggle
+        const crawler = this.spritePlanes['3'];
+        crawler.visible = true;
+        this.spriteMaterials['3'].color.copy(this.tintIndoorWarm);
+        const wiggle = Math.sin(localTime * 7.4);
+        this.applySpriteScale(
+          '3',
+          4.75,
+          1 + wiggle * 0.048,
+          1 - wiggle * 0.042,
+        );
+        crawler.position.set(0.14, -0.06 + Math.abs(wiggle) * 0.1, 0.3);
+        crawler.rotation.z = wiggle * 0.04;
+        crawler.rotation.y = -0.05 + progress * 0.1;
 
-        // Bouncy squash-and-stretch crawling motion on 3.png
-        const s3 = this.spritePlanes[3];
-        s3.visible = true;
-        this.spriteMaterials[3].color.copy(this.tintIndoorWarm);
-        const crawlBounce = Math.sin(localTime * 7.2);
-        this.applySpriteBaseScale(3, 1 + crawlBounce * 0.055, 1 - crawlBounce * 0.05);
-        s3.position.set(0.06, 0.04 + Math.abs(crawlBounce) * 0.12, 0.25);
-        s3.rotation.y = -0.1 + progress * 0.22;
-        s3.rotation.z = crawlBounce * 0.045;
-
-        this.hemiLight.intensity = 0.96;
-        this.keyMoonLight.color.setHex(0xd8e6ff);
-        this.keyMoonLight.intensity = 1.5;
-        this.keyMoonLight.position.set(-1.5 + progress * 3.0, 3.8, 5.6);
-        this.rimLight.color.setHex(0xffb562);
-        this.rimLight.intensity = 1.25;
-        this.interiorAmberLight.position.set(0.8, 1.4, 1.5);
-        this.interiorAmberLight.intensity = 5.4;
-
+        this.hemiLight.intensity = 1.32;
+        this.keyLight.color.setHex(0xfcecd8);
+        this.keyLight.intensity = 1.4;
         this.ambientDustPoints.visible = true;
-        this.updateAmbientDust(t, 0.72);
+        this.updateAmbientDust(t, 0.65);
         break;
       }
 
       case 'pipe-climb': {
         const climb = evaluatePipeClimbState(t);
-        this.scene.background = this.bgInteriorWarm;
-        fog.color.copy(this.bgInteriorWarm);
-        fog.density = 0.028;
 
-        this.pipeShaftRig.group.visible = true;
-        // Animate spinning pressure valves & rising cartoon steam puffs
-        this.pipeShaftRig.valveWheels.forEach((w, idx) => {
-          w.rotation.z = localTime * (1.8 + idx * 0.4);
-        });
-        this.pipeShaftRig.steamSprites.forEach((sp, idx) => {
-          const floorY = [3.6, 9.6, 15.6][Math.floor(idx / 3)];
-          const localIdx = idx % 3;
-          const phase = (localTime * 1.15 + localIdx * 0.33) % 1;
-          sp.position.set(
-            0.82 + phase * 0.65,
-            floorY + 0.85 + phase * 2.1,
-            -0.35 + phase * 0.35,
-          );
-          const sc = 0.45 + phase * 1.35;
-          sp.scale.set(sc, sc, 1);
-          (sp.material as THREE.SpriteMaterial).opacity = Math.sin(phase * Math.PI) * 0.72;
-        });
+        // Background (Z = -2.6): bg_pipes.png scaled up 1.45x and smoothly panning downward
+        // so the viewer races UP 3 full stories toward the moonlit roof hatch at top!
+        const bg = this.bgPlanes.bg_pipes;
+        bg.visible = true;
+        bg.position.set(0, climb.bgPanY, -2.6);
+        this.applyBackgroundScale('bg_pipes', -2.6, 1.45);
+        this.bgMaterials.bg_pipes.color.copy(this.tintBgNormal);
 
-        // Procedural hand-inked climbing inmate scrambling rapidly upward!
-        this.climberPlane.visible = true;
-        const squash = 1 + Math.sin(localTime * 17) * 0.07;
-        this.climberPlane.scale.set(squash, 1 / squash, 1);
-        this.climberPlane.position.set(
-          -0.28 + Math.sin(localTime * 8.5) * 0.14,
-          climb.climbY + climb.hopOffset,
-          0.15,
+        // Foreground (Z = +0.35): Real illustrated climber.png gripping vertical iron pipe
+        const climber = this.spritePlanes.climber;
+        climber.visible = true;
+        this.spriteMaterials.climber.color.copy(this.tintIndoorWarm);
+        const squash = 1 + Math.sin(localTime * 17.2) * 0.032;
+        // Tall scale ensures the vertical pipe spans edge-to-edge cleanly top-to-bottom
+        this.applySpriteScale('climber', 5.25, squash, 1 / squash);
+        climber.position.set(
+          -0.2 + Math.sin(localTime * 8.6) * 0.07,
+          -0.12 + climb.hopOffset,
+          0.35,
         );
-        this.climberPlane.rotation.z = climb.wiggleZ;
+        climber.rotation.z = climb.wiggleZ;
 
-        // Warm climbing amber sconce tracking vertically up the shaft
-        this.hemiLight.intensity = 0.95;
-        this.keyMoonLight.color.setHex(0xdce6f5);
-        this.keyMoonLight.intensity = 1.35;
-        this.keyMoonLight.position.set(-2.0, climb.climbY + 4.0, 5.5);
-        this.rimLight.color.setHex(0xffb055);
-        this.rimLight.intensity = 1.2;
-        this.interiorAmberLight.position.set(0.9, climb.climbY + 1.2, 1.6);
-        this.interiorAmberLight.intensity = 7.5;
+        // Soft rising white steam puffs inside the shaft
+        this.steamPuffSprites.forEach((sp, i) => {
+          sp.visible = true;
+          const phase = (localTime * 0.95 + i * 0.17) % 1;
+          const sideX = i % 2 === 0 ? -0.95 : 0.92;
+          sp.position.set(
+            sideX + (i % 2 === 0 ? 1 : -1) * phase * 0.45,
+            -1.4 + (i % 3) * 1.15 + phase * 1.45,
+            -0.8,
+          );
+          const sc = 0.55 + phase * 1.1;
+          sp.scale.set(sc, sc, 1);
+          (sp.material as THREE.SpriteMaterial).opacity =
+            Math.sin(phase * Math.PI) * 0.48;
+        });
 
-        this.ambientDustPoints.visible = true;
-        this.ambientDustPoints.position.y = climb.climbY;
-        this.updateAmbientDust(t, 0.55);
+        this.hemiLight.intensity = 1.32;
+        this.keyLight.color.setHex(0xfcecd4);
+        this.keyLight.intensity = 1.36;
         break;
       }
 
       case 'rooftop-raincoats': {
         const roof = evaluateRooftopState(t);
-        this.scene.background = this.bgTwilightSky;
-        fog.color.copy(this.bgTwilightSky);
-        fog.density = 0.032;
 
-        this.rooftopRig.group.visible = true;
-        this.oceanGroup.visible = true;
-        this.oceanMesh.position.y = -9.5;
-        this.moonSprite.position.set(-1.25, 3.6, -12.5);
-        this.lighthouseRig.group.visible = false;
-        this.bayExtras.skylineGroup.visible = false;
-        this.bayExtras.bobbingOarGroup.visible = false;
-        this.bayExtras.routeDashes.forEach((d) => (d.visible = false));
-        this.bayExtras.miniRaftMarker.visible = false;
+        // Background (Z = -2.8): bg_rooftop.png
+        const bg = this.bgPlanes.bg_rooftop;
+        bg.visible = true;
+        bg.position.set(0, roof.whipDown * 0.9, -2.8);
+        this.applyBackgroundScale('bg_rooftop', -2.8, 1.14 + progress * 0.06);
+        this.bgMaterials.bg_rooftop.color.copy(this.tintBgNormal);
 
-        // Sweeping distant guard watchtower spotlights across the twilight sky
-        this.rooftopRig.towerBeamL.rotation.set(0.08, 0.35 + Math.sin(localTime * 1.8) * 0.55, 0);
-        this.rooftopRig.towerBeamR.rotation.set(0.08, -0.35 + Math.cos(localTime * 1.5) * 0.55, 0);
-
-        // Comic inflation puff animation around raincoat crafting
-        this.rooftopRig.inflationPuffs.forEach((sp, i) => {
-          const p = (localTime * 1.7 + i * 0.18) % 1;
-          sp.visible = roof.drainpipeSwoop < 0.15;
-          sp.position.y = -1.1 + p * 1.35;
-          const sc = 0.35 + Math.sin(p * Math.PI) * 0.85;
-          sp.scale.set(sc, sc, 1);
-          (sp.material as THREE.SpriteMaterial).opacity = Math.sin(p * Math.PI) * 0.52;
-        });
-
-        // 5.png spyglass lookout pops in with spring overshoot & lively bobbing!
-        const s5 = this.spritePlanes[5];
-        s5.visible = true;
-        this.spriteMaterials[5].color.copy(this.tintOutdoorMoon);
-        const pop = easeOutBack(Math.min(1, localTime / 0.38));
-        const bob = Math.sin(localTime * 5.8) * 0.09;
-        this.applySpriteBaseScale(5, pop * (1 + bob * 0.35), pop * (1 - bob * 0.25));
-        s5.position.set(
-          0.12 + roof.drainpipeSwoop * 0.95,
-          0.02 + bob - roof.drainpipeSwoop * 4.2,
-          0.42,
+        // Subtle animated additive moonlight beam echoing the illustrated watchtower searchlight
+        this.rooftopBeamMesh.visible = true;
+        this.rooftopBeamMesh.position.set(-1.12, 1.48, -2.6);
+        this.rooftopBeamMesh.rotation.set(
+          0,
+          0,
+          0.92 + Math.sin(localTime * 1.9) * 0.28,
         );
-        s5.rotation.z = Math.sin(localTime * 3.1) * 0.05;
+        (this.rooftopBeamMesh.material as THREE.MeshBasicMaterial).opacity = 0.28;
 
-        this.hemiLight.intensity = 1.05;
-        this.keyMoonLight.color.setHex(0xcbe2ff);
-        this.keyMoonLight.intensity = 1.75;
-        this.keyMoonLight.position.set(-2.8, 5.6, 5.5);
-        this.rimLight.color.setHex(0x7cc8f0);
-        this.rimLight.intensity = 1.1;
+        // Foreground (Z = +0.25): 5.png spyglass lookout with spring overshoot + scanning bob
+        const lookout = this.spritePlanes['5'];
+        lookout.visible = true;
+        this.spriteMaterials['5'].color.copy(this.tintOutdoorMoon);
+        const pop = easeOutBack(Math.min(1, localTime / 0.36));
+        const bob = Math.sin(localTime * 5.6) * 0.065;
+        this.applySpriteScale(
+          '5',
+          4.2 * pop,
+          1 + bob * 0.24,
+          1 - bob * 0.2,
+        );
+        lookout.position.set(
+          0.08 + roof.whipDown * 0.35,
+          -0.25 + bob - roof.whipDown * 2.2,
+          0.25,
+        );
+        lookout.rotation.z = Math.sin(localTime * 3.0) * 0.04;
+
+        this.hemiLight.intensity = 1.28;
+        this.keyLight.color.setHex(0xd4e6fa);
+        this.keyLight.intensity = 1.42;
         break;
       }
 
       case 'bay-route-map': {
         const bay = evaluateBayRouteMapState(t);
-        this.scene.background = this.bgTwilightSky;
-        fog.color.copy(this.bgTwilightSky);
-        fog.density = 0.026;
 
-        this.oceanGroup.visible = true;
-        this.oceanMesh.position.y = -1.32;
-        this.lighthouseRig.group.visible = true;
-        this.bayExtras.skylineGroup.visible = true;
-        this.bayExtras.bobbingOarGroup.visible = false;
-        this.updateOceanWaves(t);
+        if (bay.phase === 'raft-rowing') {
+          // SUB-BEAT 7A (25.5s - 28.0s): Live 2-Frame Rowing Action over bg_bay.png
+          const bg = this.bgPlanes.bg_bay;
+          bg.visible = true;
+          bg.position.set(0, 0, -2.8);
+          this.applyBackgroundScale('bg_bay', -2.8, 1.12 + (localTime / 2.5) * 0.06);
+          this.bgMaterials.bg_bay.color.copy(this.tintBgNormal);
 
-        // 4.png raincoat raft paddles energetically with lively comic rowing sway!
-        const s4 = this.spritePlanes[4];
-        s4.visible = true;
-        this.spriteMaterials[4].color.copy(this.tintOutdoorMoon);
-        const rowCycle = Math.sin(localTime * 6.8);
-        const heave = Math.sin(t * 2.5) * 0.16 + Math.abs(rowCycle) * 0.08;
-        const roll = rowCycle * 0.11;
-        // Shrink smoothly during semi-aerial map pullback so it sits organically on the bay!
-        const mapScale = 1 - bay.aerialPull * 0.56;
-        this.applySpriteBaseScale(
-          4,
-          mapScale * (1 + rowCycle * 0.045),
-          mapScale * (1 - rowCycle * 0.035),
-        );
-        s4.position.set(
-          Math.sin(t * 1.2) * 0.16 - bay.aerialPull * 0.65,
-          -0.28 + heave - bay.aerialPull * 0.45,
-          0.45 - bay.aerialPull * 2.1,
-        );
-        s4.rotation.set(Math.cos(t * 2.5) * 0.05 - bay.aerialPull * 0.25, 0, roll);
-
-        // Cartoon white water-splash particle bursts around paddles
-        this.waterSplashPoints.visible = bay.aerialPull < 0.75;
-        this.updateWaterSplashes(t, s4.position.x, s4.position.y - 0.65, s4.position.z + 0.35);
-
-        // Animated glowing dashed red escape route line drawing across water (28.0–30.5s)
-        const totalDashes = this.bayExtras.routeDashes.length;
-        const activeDashes = Math.floor(bay.routeProgress * totalDashes);
-        this.bayExtras.routeDashes.forEach((d, idx) => {
-          d.visible = bay.routeProgress > 0.02 && idx <= activeDashes;
-        });
-
-        if (bay.routeProgress > 0.05) {
-          const markerIdx = Math.min(totalDashes - 1, activeDashes);
-          const refDash = this.bayExtras.routeDashes[markerIdx];
-          this.bayExtras.miniRaftMarker.visible = true;
-          this.bayExtras.miniRaftMarker.position.set(
-            refDash.position.x,
-            refDash.position.y + 0.22,
-            refDash.position.z,
+          // Subtle animated searchlight sweep aligned to the lighthouse top in bg_bay.png
+          this.lighthouseBeamMesh.visible = true;
+          this.lighthouseBeamMesh.position.set(0.56, 2.38, -2.62);
+          this.lighthouseBeamMesh.rotation.set(
+            0,
+            0,
+            -0.85 + Math.sin(t * 1.65) * 0.52,
           );
-          const pulse = 1 + Math.sin(t * 12) * 0.22;
-          this.bayExtras.miniRaftMarker.scale.setScalar(pulse);
+          (this.lighthouseBeamMesh.material as THREE.MeshBasicMaterial).opacity = 0.36;
+
+          // Drifting translucent sea mist wisps
+          this.updateSeaMist(t, 0.32);
+
+          // Foreground (Z = +0.35): TRUE 2-FRAME ANIMATION alternating every 0.25s between 4 & 4b_raft
+          const activeRaft = bay.raftFrame;
+          const raft = this.spritePlanes[activeRaft];
+          raft.visible = true;
+          this.spriteMaterials[activeRaft].color.copy(this.tintOutdoorMoon);
+          const rowSway = Math.sin(localTime * 7.2);
+          const heave = Math.sin(t * 3.1) * 0.09 + Math.abs(rowSway) * 0.04;
+          const rock = rowSway * 0.065;
+          this.applySpriteScale(
+            activeRaft,
+            3.85,
+            1 + rowSway * 0.025,
+            1 - rowSway * 0.02,
+          );
+          raft.position.set(Math.sin(t * 1.4) * 0.12, -0.55 + heave, 0.35);
+          raft.rotation.z = rock;
+
+          // Delicate white sea-spray droplets around oars
+          this.waterSplashPoints.visible = true;
+          this.updateWaterSplashes(t, raft.position.x, raft.position.y - 0.58, 0.45);
+
+          this.hemiLight.intensity = 1.26;
+          this.keyLight.color.setHex(0xcce2f8);
+          this.keyLight.intensity = 1.44;
         } else {
-          this.bayExtras.miniRaftMarker.visible = false;
+          // SUB-BEAT 7B (28.0s - 30.5s): Snappy Whip-Cut onto Full-Bleed Vintage map_bay.png
+          const mapPlane = this.bgPlanes.map_bay;
+          mapPlane.visible = true;
+          mapPlane.position.set(0, 0, -2.8);
+          // 1.06x center-crop base multiplied by subtle cinematic zoom (1.04x -> 1.14x)
+          this.applyBackgroundScale('map_bay', -2.8, bay.mapZoom * 1.02);
+          this.bgMaterials.map_bay.color.copy(this.tintBgNormal);
         }
-
-        // Rotating lighthouse searchlight beam
-        const beamAngle = Math.sin(localTime * 1.5 - 0.6) * 0.95;
-        this.lighthouseRig.beamPivot.rotation.set(0.06, beamAngle, 0);
-        (this.lighthouseRig.beamMesh.material as THREE.MeshBasicMaterial).opacity = 0.55;
-
-        this.seaMistSprites.forEach((sp, i) => {
-          const dir = i % 2 === 0 ? 1 : -1;
-          sp.position.x = (((i * 1.65 + localTime * 0.45 * dir) % 9.0) + 9.0) % 9.0 - 4.5;
-          (sp.material as THREE.SpriteMaterial).opacity =
-            (0.32 + 0.12 * Math.sin(t * 1.2 + i)) * (1 - bay.aerialPull * 0.55);
-        });
-
-        this.hemiLight.intensity = 1.05;
-        this.keyMoonLight.color.setHex(0xcbe4ff);
-        this.keyMoonLight.intensity = 1.8;
-        this.keyMoonLight.position.set(-2.5, 5.5, 5.2);
-        this.rimLight.color.setHex(0x68d4ea);
-        this.rimLight.intensity = 1.1;
         break;
       }
 
       case 'unsolved-finale': {
         const finale = evaluateFinaleState(t);
-        this.scene.background = this.bgFinaleNight;
-        fog.color.copy(this.bgFinaleNight);
-        fog.density = 0.036;
-
-        this.oceanGroup.visible = true;
-        this.lighthouseRig.group.visible = true;
-        this.bayExtras.skylineGroup.visible = false;
-        this.bayExtras.routeDashes.forEach((d) => (d.visible = false));
-        this.bayExtras.miniRaftMarker.visible = false;
-        this.updateOceanWaves(t);
-
-        const freezeT = finale.searchlightFrozen ? 1.55 : localTime;
-        const beamAngle = -0.5 + Math.sin(freezeT * 1.65) * 0.65;
-        this.lighthouseRig.beamPivot.rotation.set(0.04, beamAngle, 0);
-        (this.lighthouseRig.beamMesh.material as THREE.MeshBasicMaterial).opacity =
-          finale.searchlightFrozen ? 0.64 : 0.48;
 
         if (finale.phase === 'empty-bay') {
-          // 30.5–31.7s: Empty swirling waves with a single bobbing 3D wooden oar
-          this.oceanMesh.position.y = -1.2;
-          this.bayExtras.bobbingOarGroup.visible = true;
-          this.bayExtras.bobbingOarGroup.position.set(
-            Math.sin(localTime * 1.8) * 0.25,
-            -0.98 + Math.sin(localTime * 3.1) * 0.14,
-            1.1,
+          // 30.5s - 31.7s: Completely EMPTY bg_bay.png (no raft!) with eerie lighthouse beam + fog
+          const bg = this.bgPlanes.bg_bay;
+          bg.visible = true;
+          bg.position.set(0, 0, -2.8);
+          this.applyBackgroundScale('bg_bay', -2.8, 1.14 + (localTime / 1.2) * 0.06);
+          this.bgMaterials.bg_bay.color.setHex(0xd4dfec);
+
+          this.lighthouseBeamMesh.visible = true;
+          this.lighthouseBeamMesh.position.set(0.56, 2.38, -2.62);
+          this.lighthouseBeamMesh.rotation.set(
+            0,
+            0,
+            -0.65 + Math.sin(t * 1.35) * 0.48,
           );
-          this.bayExtras.bobbingOarGroup.rotation.set(
-            Math.cos(localTime * 2.6) * 0.18,
-            0.45 + Math.sin(localTime * 1.1) * 0.25,
-            Math.sin(localTime * 2.9) * 0.22,
-          );
+          (this.lighthouseBeamMesh.material as THREE.MeshBasicMaterial).opacity = 0.42;
+
+          this.updateSeaMist(t, 0.42);
         } else {
-          // 31.7–34.0s: Whip-cut to 0.png smirking inmate (boots unclipped!) + seamless loop wall tease
-          this.oceanMesh.position.y = -2.55;
-          this.bayExtras.bobbingOarGroup.visible = false;
+          // 31.7s - 34.0s: Crisp whip-cut to 0.png over dimly lit bg_cell.png with dramatic spotlight
+          const bg = this.bgPlanes.bg_cell;
+          bg.visible = true;
+          bg.position.set(0, 0, -2.8);
+          // Smoothly brighten & zoom into bg_cell in final 0.35s for seamless loop back to 0.0s
+          const loopP = finale.loopWhipProgress;
+          this.applyBackgroundScale('bg_cell', -2.8, 1.14 + loopP * 0.18);
+          this._tintTemp.copy(this.tintBgFinaleDim).lerp(this.tintBgNormal, loopP);
+          this.bgMaterials.bg_cell.color.copy(this._tintTemp);
 
-          const s0 = this.spritePlanes[0];
-          s0.visible = true;
-          this.spriteMaterials[0].color.copy(this.tintFinaleSpot);
-          s0.position.set(0, 0.24, 0.48);
+          this.spotlightHaloSprite.visible = true;
+          this.spotlightHaloSprite.position.set(0, 0.2, -1.2);
+          this.spotlightHaloSprite.scale.set(4.6, 5.4, 1);
+          (this.spotlightHaloSprite.material as THREE.SpriteMaterial).opacity =
+            0.48 * (1 - loopP);
+
+          const hero = this.spritePlanes['0'];
+          hero.visible = true;
           const afterCut = Math.max(0, localTime - 1.2);
-          s0.rotation.y = Math.sin(Math.min(0.65, afterCut) * 1.8) * 0.045;
+          const pop = easeOutBack(Math.min(1, afterCut / 0.3));
+          this.applySpriteScale('0', 4.35 * (0.94 + 0.06 * pop), 1, 1);
+          hero.position.set(0, -0.14 + Math.sin(afterCut * 2.4) * 0.03, 0.25);
+          this.spriteMaterials['0'].color.copy(this.tintFinaleHero);
+          this.spriteMaterials['0'].opacity = Math.max(0, 1 - loopP * 1.35);
 
-          // On final 0.45s seamless loop whip, reveal stone masonry backdrop to match 0.0s!
-          if (finale.loopWhipProgress > 0.15) {
-            this.cellWallBackdrop.visible = true;
-            this.cellWallBackdrop.position.set(0, 0.3, -2.55 + finale.loopWhipProgress * 1.2);
-          }
+          this.hemiLight.intensity = 1.25;
+          this.keyLight.color.setHex(0xe8f0fc);
+          this.keyLight.intensity = 1.48;
         }
-
-        this.hemiLight.intensity = 0.88;
-        this.keyMoonLight.color.setHex(0xe8f2ff);
-        this.keyMoonLight.intensity = 1.9;
-        this.keyMoonLight.position.set(0.4, 4.6, 6.2);
-        this.rimLight.color.setHex(0xffbe74);
-        this.rimLight.intensity = 1.25;
-
-        this.ambientDustPoints.visible = true;
-        this.ambientDustPoints.position.y = 0;
-        this.updateAmbientDust(finale.searchlightFrozen ? 32.05 : t, 0.62);
         break;
       }
     }
-
-    // Reset ambientDust Y offset when outside Beat 5
-    if (beat.id !== 'pipe-climb') {
-      this.ambientDustPoints.position.y = 0;
-    }
   }
 
-  private updateSpoonDebrisAndDust(t: number): void {
-    const impactX = 1.44;
-    const impactY = 0.62;
-    const impactZ = 0.28;
-    const gravity = -5.8;
-
-    for (let i = 0; i < this.debrisSeeds.length; i++) {
-      const s = this.debrisSeeds[i];
-      const hitT = SPOON_STRIKE_TIMES[s.strikeIdx] + s.delay;
-      const age = t - hitT;
-      if (age < 0 || age > 1.2) {
-        this._scale.setScalar(0.0001);
-        this._pos.set(0, -20, 0);
-      } else {
-        const fade = age > 0.78 ? Math.max(0, 1 - (age - 0.78) / 0.42) : 1;
-        this._pos.set(
-          impactX + s.vx * age,
-          impactY + s.vy * age + 0.5 * gravity * age * age,
-          impactZ + s.vz * age,
-        );
-        this._euler.set(s.rx * age, s.ry * age, s.rx * 0.5 * age);
-        this._quat.setFromEuler(this._euler);
-        this._scale.setScalar(s.scale * fade);
-      }
-      this._mat4.compose(this._pos, this._quat, this._scale);
-      this.debrisMesh.setMatrixAt(i, this._mat4);
-    }
-    this.debrisMesh.instanceMatrix.needsUpdate = true;
-
-    const attr = this.chipDustPoints.geometry.attributes.position as THREE.BufferAttribute;
+  private updateSpoonDust(t: number): void {
+    const attr = this.chipDustPoints.geometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
-    const count = arr.length / 3;
+    const count = this.chipDustBase.length / 4;
+
     for (let i = 0; i < count; i++) {
       const vx = this.chipDustBase[i * 4 + 0];
       const vy = this.chipDustBase[i * 4 + 1];
       const vz = this.chipDustBase[i * 4 + 2];
-      const hitT = SPOON_STRIKE_TIMES[this.chipDustBase[i * 4 + 3]];
-      const age = t - hitT;
-      if (age < 0 || age > 1.25) {
-        arr[i * 3 + 0] = 0;
-        arr[i * 3 + 1] = -30;
-        arr[i * 3 + 2] = 0;
+      const hitIdx = this.chipDustBase[i * 4 + 3];
+      const age = t - SPOON_STRIKE_TIMES[hitIdx];
+
+      if (age >= 0 && age < 0.72) {
+        arr[i * 3 + 0] = 1.08 + vx * age * 0.85;
+        arr[i * 3 + 1] = 0.26 + vy * age - 0.85 * age * age;
+        arr[i * 3 + 2] = 0.45 + vz * age * 0.4;
       } else {
-        const drag = 1 - Math.exp(-age * 2.2);
-        arr[i * 3 + 0] = impactX + vx * drag * 1.12;
-        arr[i * 3 + 1] = impactY + vy * drag * 0.85 - age * 0.4;
-        arr[i * 3 + 2] = impactZ + vz * drag * 1.15;
+        arr[i * 3 + 0] = 0;
+        arr[i * 3 + 1] = -99;
+        arr[i * 3 + 2] = -99;
       }
     }
     attr.needsUpdate = true;
   }
 
   private updateAmbientDust(t: number, opacity: number): void {
-    const mat = this.ambientDustPoints.material as THREE.PointsMaterial;
-    mat.opacity = opacity;
-    const attr = this.ambientDustPoints.geometry.attributes.position as THREE.BufferAttribute;
+    const attr = this.ambientDustPoints.geometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
+
     for (let i = 0; i < this.ambientDustSeeds.length; i++) {
       const s = this.ambientDustSeeds[i];
-      const yWrap = ((((s.y + t * s.speedY) + 3.2) % 6.4) + 6.4) % 6.4 - 3.2;
-      arr[i * 3 + 0] = s.x + Math.sin(t * 0.9 + s.driftPhase) * s.driftAmp;
-      arr[i * 3 + 1] = yWrap;
-      arr[i * 3 + 2] = s.z + Math.cos(t * 0.7 + s.driftPhase) * s.driftAmp;
+      const wrappedY = ((s.y + t * s.speedY + 2.6) % 5.2) - 2.6;
+      arr[i * 3 + 0] = s.x + Math.sin(t * 0.85 + s.driftPhase) * s.driftAmp;
+      arr[i * 3 + 1] = wrappedY;
+      arr[i * 3 + 2] = s.z;
     }
     attr.needsUpdate = true;
+    (this.ambientDustPoints.material as THREE.PointsMaterial).opacity = opacity;
   }
 
-  private updateWaterSplashes(t: number, originX: number, originY: number, originZ: number): void {
-    const attr = this.waterSplashPoints.geometry.attributes.position as THREE.BufferAttribute;
+  private updateSeaMist(t: number, baseOpacity: number): void {
+    this.seaMistSprites.forEach((sp, i) => {
+      sp.visible = true;
+      const drift = Math.sin(t * 0.55 + i * 1.15) * 0.85;
+      sp.position.set(
+        -1.6 + i * 0.65 + drift,
+        -0.9 + (i % 3) * 0.72,
+        -1.6 + (i % 2) * 0.6,
+      );
+      sp.scale.set(3.2 + (i % 3) * 0.8, 1.15 + (i % 2) * 0.35, 1);
+      (sp.material as THREE.SpriteMaterial).opacity =
+        baseOpacity * (0.78 + 0.22 * Math.sin(t * 0.9 + i));
+    });
+  }
+
+  private updateWaterSplashes(
+    t: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ): void {
+    const attr = this.waterSplashPoints.geometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute;
     const arr = attr.array as Float32Array;
-    const g = -5.2;
+    const cycleRate = 2.0; // synced to 0.25s 2-frame stroke cadence
+
     for (let i = 0; i < this.waterSplashSeeds.length; i++) {
       const s = this.waterSplashSeeds[i];
-      const age = ((t * 1.9 + s.phaseOffset) % 1) * 0.75;
-      arr[i * 3 + 0] = originX + s.side * 0.95 + s.vx * age;
-      arr[i * 3 + 1] = originY + s.vy * age + 0.5 * g * age * age;
-      arr[i * 3 + 2] = originZ + s.vz * age;
+      const age = (t * cycleRate + s.phaseOffset) % 1;
+      const life = age * 0.58;
+      arr[i * 3 + 0] = cx + s.side * 0.78 + s.vx * life;
+      arr[i * 3 + 1] = cy + s.vy * life - 2.35 * life * life;
+      arr[i * 3 + 2] = cz + s.vz * life;
     }
     attr.needsUpdate = true;
-  }
-
-  private updateOceanWaves(t: number): void {
-    const attr = this.oceanMesh.geometry.attributes.position as THREE.BufferAttribute;
-    const arr = attr.array as Float32Array;
-    const base = this.oceanBasePositions;
-    const vertCount = arr.length / 3;
-    for (let i = 0; i < vertCount; i++) {
-      const bx = base[i * 3 + 0];
-      const bz = base[i * 3 + 2];
-      const wave1 = Math.sin(bx * 0.72 + t * 2.6) * 0.25;
-      const wave2 = Math.cos(bz * 0.85 - t * 2.1) * 0.22;
-      const wave3 = Math.sin((bx + bz) * 1.25 + t * 3.3) * 0.12;
-      arr[i * 3 + 1] = wave1 + wave2 + wave3;
-    }
-    attr.needsUpdate = true;
-    this.oceanMesh.geometry.computeVertexNormals();
   }
 
   public dispose(): void {
     this.disposed = true;
     this.clearScheduledFrames();
 
-    for (const slot of [0, 1, 2, 3, 4, 5] as SpriteSlotId[]) {
-      this.spriteTextures[slot]?.dispose();
-      this.spriteMaterials[slot]?.dispose();
-      this.spritePlanes[slot]?.geometry.dispose();
+    for (const bgId of BACKGROUND_ASSET_IDS) {
+      this.bgTextures[bgId]?.dispose();
+    }
+    for (const spId of SPRITE_ASSET_IDS) {
+      this.spriteTextures[spId]?.dispose();
     }
 
     this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
-        obj.geometry?.dispose();
-        if (Array.isArray(obj.material)) {
-          obj.material.forEach((m) => m.dispose());
-        } else {
-          obj.material?.dispose();
-        }
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material;
+      if (Array.isArray(mat)) {
+        mat.forEach((m) => m.dispose());
+      } else if (mat) {
+        mat.dispose();
       }
     });
 
+    if (this.scene.environment) {
+      this.scene.environment.dispose();
+    }
     this.renderer.dispose();
-    if (this.renderer.domElement.parentElement === this.container) {
-      this.container.removeChild(this.renderer.domElement);
+    if (this.renderer.domElement.parentNode) {
+      this.renderer.domElement.parentNode.removeChild(this.renderer.domElement);
     }
   }
 }

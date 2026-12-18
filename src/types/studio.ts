@@ -1,7 +1,28 @@
-export type SpriteSlotId = 0 | 1 | 2 | 3 | 4 | 5;
+export type BackgroundAssetId =
+  | 'bg_cell'
+  | 'bg_pipes'
+  | 'bg_rooftop'
+  | 'bg_bay'
+  | 'map_bay';
 
-export interface SpriteAssetSlot {
-  id: SpriteSlotId;
+export type SpriteCharacterId =
+  | '0'
+  | '1'
+  | '1b_spoon'
+  | '2'
+  | '3'
+  | '4'
+  | '4b_raft'
+  | '5'
+  | 'guard'
+  | 'climber';
+
+export type AssetSlotId = BackgroundAssetId | SpriteCharacterId;
+export type AssetKind = 'background' | 'sprite';
+
+export interface StudioAssetSlot {
+  id: AssetSlotId;
+  kind: AssetKind;
   fileName: string;
   role: string;
   sceneUsage: string;
@@ -40,7 +61,7 @@ export interface SceneBeat {
   shortLabel: string;
   start: number;
   end: number;
-  primarySprites: SpriteSlotId[];
+  primaryAssets: AssetSlotId[];
   directorNote: string;
   accentHex: string;
 }
@@ -67,7 +88,7 @@ export interface GuideSettings {
   showCaptions: boolean;
   autoCutoutBg: boolean;
   atmosphericGrade: boolean;
-  moodBlend: number; // 0..100, default 75
+  moodBlend: number; // 0..100, default 40
 }
 
 export interface ExportProgress {

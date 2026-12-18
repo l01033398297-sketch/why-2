@@ -172,7 +172,7 @@ export async function exportVerticalShortsVideo(
     recorder.stop();
     const blob = await stoppedPromise;
 
-    const fileName = `alcatraz-1962-cutaway-${exportFps}fps-1080x1920.${extension}`;
+    const fileName = `alcatraz-1962-diorama-${exportFps}fps-1080x1920.${extension}`;
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;

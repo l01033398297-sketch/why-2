@@ -1,22 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TOTAL_DURATION,
-  SCENE_BEATS,
+  BACKGROUND_ASSET_IDS,
+  DEFAULT_ASSET_META,
   DEFAULT_CAPTION_CUES,
-  formatTimecode,
-  getSceneAtTime,
-  getCaptionAtTime,
-  evaluateSpoonStrikeImpulse,
-  evaluateExcavationCrackProgress,
+  SCENE_BEATS,
+  SPOON_STRIKE_TIMES,
+  SPRITE_ASSET_IDS,
+  TOTAL_DURATION,
+  evaluateBayRouteMapState,
+  evaluateCameraRig,
+  evaluateFinaleState,
   evaluateGuardPatrolState,
   evaluatePipeClimbState,
+  evaluateRaftFrame,
   evaluateRooftopState,
-  evaluateBayRouteMapState,
-  evaluateFinaleState,
-  evaluateCameraRig,
+  evaluateSpoonFrame,
+  evaluateSpoonStrikeImpulse,
+  formatTimecode,
+  getCaptionAtTime,
+  getSceneAtTime,
   parseAssetTargetFromFilename,
 } from './timeline';
+
+test('15-asset architecture defines 5 full-bleed backgrounds and 10 cutout sprites', () => {
+  assert.equal(BACKGROUND_ASSET_IDS.length, 5);
+  assert.equal(SPRITE_ASSET_IDS.length, 10);
+  assert.equal(DEFAULT_ASSET_META.length, 15);
+  const bgs = DEFAULT_ASSET_META.filter((a) => a.kind === 'background');
+  const sprites = DEFAULT_ASSET_META.filter((a) => a.kind === 'sprite');
+  assert.equal(bgs.length, 5);
+  assert.equal(sprites.length, 10);
+  // Confirm 4.png points to the new three-distinct-inmates asset
+  const raftA = DEFAULT_ASSET_META.find((a) => a.id === '4');
+  assert.equal(raftA?.defaultUrl, '/assets/aistudio/4_8bc245f3.png');
+});
 
 test('formatTimecode formats MM:SS:FF accurately at 30fps default and 60fps', () => {
   assert.equal(formatTimecode(0), '00:00:00');
@@ -27,7 +45,7 @@ test('formatTimecode formats MM:SS:FF accurately at 30fps default and 60fps', ()
   assert.equal(formatTimecode(999), '00:34:00');
 });
 
-test('SCENE_BEATS spans 0.0s to 34.0s across 8 contiguous cutaway beats', () => {
+test('SCENE_BEATS spans 0.0s to 34.0s across 8 contiguous paper-theater beats', () => {
   assert.equal(SCENE_BEATS.length, 8);
   assert.equal(SCENE_BEATS[0].start, 0.0);
   assert.equal(SCENE_BEATS[SCENE_BEATS.length - 1].end, TOTAL_DURATION);
@@ -68,13 +86,16 @@ test('rapid 1-2 word captions highlight viral power words across the 34s script'
   assert.ok(question?.cue.segments.some((s) => s.highlight && s.text.includes('DID THEY SURVIVE?')));
 });
 
-test('Beat 1 excavation impulse and crack progression grow monotonically across strikes', () => {
-  assert.ok(evaluateSpoonStrikeImpulse(0.29) > 0.8);
+test('Beat 1 alternates cleanly between 1b_spoon wind-up and 1 impact locked to SPOON_STRIKE_TIMES', () => {
+  assert.equal(evaluateSpoonFrame(0.15), '1b_spoon');
+  assert.equal(evaluateSpoonFrame(SPOON_STRIKE_TIMES[0] + 0.02), '1');
+  assert.equal(evaluateSpoonFrame(SPOON_STRIKE_TIMES[1] - 0.05), '1b_spoon');
+  assert.equal(evaluateSpoonFrame(SPOON_STRIKE_TIMES[1] + 0.05), '1');
+  assert.ok(evaluateSpoonStrikeImpulse(SPOON_STRIKE_TIMES[0] + 0.01) > 0.8);
   assert.equal(evaluateSpoonStrikeImpulse(4.5), 0);
-  assert.ok(evaluateExcavationCrackProgress(3.3) > evaluateExcavationCrackProgress(0.5));
 });
 
-test('Beat 2 guard patrol walks in, questions with ?, gets fooled with check, and struts away', () => {
+test('Beat 2 guard patrol walks in, questions with ?, gets fooled with check, and walks off right', () => {
   const enter = evaluateGuardPatrolState(3.7);
   const question = evaluateGuardPatrolState(5.25);
   const fooled = evaluateGuardPatrolState(6.6);
@@ -84,25 +105,35 @@ test('Beat 2 guard patrol walks in, questions with ?, gets fooled with check, an
   assert.ok(question.questionBubble > 0.5);
   assert.equal(question.checkBubble, 0);
   assert.ok(fooled.checkBubble > 0.5);
+  assert.ok(fooled.bedSpotLit > 0.5);
   assert.ok(exit.guardX > fooled.guardX);
 });
 
-test('Beats 5, 6, 7 evaluators progress cleanly across pipe climb, 50 raincoats, and aerial map', () => {
+test('Beats 5, 6, 7 evaluators progress across pipe pan, 50 raincoats, 2-frame raft, and vintage bay map', () => {
   const climbEarly = evaluatePipeClimbState(17.1);
   const climbTop = evaluatePipeClimbState(20.1);
   assert.equal(climbEarly.floorIndex, 1);
   assert.equal(climbTop.floorIndex, 3);
-  assert.ok(climbTop.climbY > climbEarly.climbY);
+  assert.ok(climbTop.bgPanY < climbEarly.bgPanY);
 
   const roofMid = evaluateRooftopState(23.8);
   assert.equal(roofMid.raincoatCount, 50);
-  const roofDrop = evaluateRooftopState(25.2);
-  assert.ok(roofDrop.drainpipeSwoop > 0.5);
+  const roofWhip = evaluateRooftopState(25.25);
+  assert.ok(roofWhip.whipDown > 0.5);
 
-  const bayMap = evaluateBayRouteMapState(29.8);
-  assert.ok(bayMap.aerialPull > 0.7);
-  assert.ok(bayMap.routeProgress > 0.7);
-  assert.equal(bayMap.showDistanceTag, true);
+  assert.equal(evaluateRaftFrame(25.55), '4');
+  assert.equal(evaluateRaftFrame(25.80), '4b_raft');
+  assert.equal(evaluateRaftFrame(26.05), '4');
+
+  const sub7A = evaluateBayRouteMapState(26.3);
+  assert.equal(sub7A.phase, 'raft-rowing');
+  assert.equal(sub7A.routeProgress, 0);
+
+  const sub7B = evaluateBayRouteMapState(29.8);
+  assert.equal(sub7B.phase, 'vintage-map');
+  assert.ok(sub7B.mapZoom > 1.08);
+  assert.ok(sub7B.routeProgress > 0.7);
+  assert.equal(sub7B.showDistanceTag, true);
 });
 
 test('Beat 8 finale cuts from empty bay to smirking 0.png, slams UNSOLVED, shows DID THEY SURVIVE?, and whips to loop', () => {
@@ -112,8 +143,7 @@ test('Beat 8 finale cuts from empty bay to smirking 0.png, slams UNSOLVED, shows
 
   const stamp = evaluateFinaleState(32.9);
   assert.equal(stamp.phase, 'smirk-stamp');
-  assert.equal(stamp.activeSprite, 0);
-  assert.equal(stamp.searchlightFrozen, true);
+  assert.equal(stamp.activeSprite, '0');
   assert.equal(stamp.stampVisible, true);
   assert.equal(stamp.questionCalloutVisible, true);
 
@@ -121,19 +151,28 @@ test('Beat 8 finale cuts from empty bay to smirking 0.png, slams UNSOLVED, shows
   assert.ok(loopEnd.loopWhipProgress > 0.7);
 });
 
-test('evaluateCameraRig produces finite poses across entire 34.0s cutaway timeline', () => {
+test('evaluateCameraRig produces finite poses across entire 34.0s timeline', () => {
   for (let t = 0; t <= TOTAL_DURATION; t += 0.25) {
     const pose = evaluateCameraRig(t);
     assert.ok(Number.isFinite(pose.posX));
     assert.ok(Number.isFinite(pose.posY));
     assert.ok(Number.isFinite(pose.posZ));
-    assert.ok(pose.posZ > 2.0);
+    assert.ok(pose.posZ > 3.0);
   }
 });
 
-test('parseAssetTargetFromFilename maps 0-5 sprites and voiceover audio accurately', () => {
-  assert.deepEqual(parseAssetTargetFromFilename('0.png'), { kind: 'sprite', slot: 0 });
-  assert.deepEqual(parseAssetTargetFromFilename('4_ad2bf492.png'), { kind: 'sprite', slot: 4 });
+test('parseAssetTargetFromFilename maps all 15 named/numbered assets and voiceover audio accurately', () => {
+  assert.deepEqual(parseAssetTargetFromFilename('bg_cell_073ba44d.png'), { kind: 'asset', slot: 'bg_cell' });
+  assert.deepEqual(parseAssetTargetFromFilename('bg_pipes.png'), { kind: 'asset', slot: 'bg_pipes' });
+  assert.deepEqual(parseAssetTargetFromFilename('bg_rooftop.png'), { kind: 'asset', slot: 'bg_rooftop' });
+  assert.deepEqual(parseAssetTargetFromFilename('bg_bay.png'), { kind: 'asset', slot: 'bg_bay' });
+  assert.deepEqual(parseAssetTargetFromFilename('map_bay_02623ecd.png'), { kind: 'asset', slot: 'map_bay' });
+  assert.deepEqual(parseAssetTargetFromFilename('1b_spoon_57cb4579.png'), { kind: 'asset', slot: '1b_spoon' });
+  assert.deepEqual(parseAssetTargetFromFilename('4b_raft_4a3a2037.png'), { kind: 'asset', slot: '4b_raft' });
+  assert.deepEqual(parseAssetTargetFromFilename('guard_16fec0b9.png'), { kind: 'asset', slot: 'guard' });
+  assert.deepEqual(parseAssetTargetFromFilename('climber_ccadf8d7.png'), { kind: 'asset', slot: 'climber' });
+  assert.deepEqual(parseAssetTargetFromFilename('0.png'), { kind: 'asset', slot: '0' });
+  assert.deepEqual(parseAssetTargetFromFilename('4_8bc245f3.png'), { kind: 'asset', slot: '4' });
   assert.deepEqual(parseAssetTargetFromFilename('voice.mp3'), { kind: 'audio' });
   assert.equal(parseAssetTargetFromFilename('readme.txt'), null);
 });

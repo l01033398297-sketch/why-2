@@ -1,4 +1,12 @@
-import type { CaptionCue, SceneBeat, SceneId, SpriteSlotId } from '../types/studio';
+import type {
+  AssetKind,
+  AssetSlotId,
+  BackgroundAssetId,
+  CaptionCue,
+  SceneBeat,
+  SceneId,
+  SpriteCharacterId,
+} from '../types/studio';
 
 export const TOTAL_DURATION = 34.0;
 export const TIMECODE_FPS = 30;
@@ -6,54 +14,157 @@ export const TARGET_FPS = 30;
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1920;
 
-export const DEFAULT_SPRITE_META: Array<{
-  id: SpriteSlotId;
+export const BACKGROUND_ASSET_IDS: BackgroundAssetId[] = [
+  'bg_cell',
+  'bg_pipes',
+  'bg_rooftop',
+  'bg_bay',
+  'map_bay',
+];
+
+export const SPRITE_ASSET_IDS: SpriteCharacterId[] = [
+  '0',
+  '1',
+  '1b_spoon',
+  '2',
+  '3',
+  '4',
+  '4b_raft',
+  '5',
+  'guard',
+  'climber',
+];
+
+export const DEFAULT_ASSET_META: Array<{
+  id: AssetSlotId;
+  kind: AssetKind;
   fileName: string;
   role: string;
   sceneUsage: string;
   defaultUrl: string;
 }> = [
+  // 5 Full-Bleed 9:16 Illustrated Backgrounds (never run gray-cutout)
   {
-    id: 0,
+    id: 'bg_cell',
+    kind: 'background',
+    fileName: 'bg_cell.png',
+    role: 'Stone Alcatraz cell interior with lantern & bars',
+    sceneUsage: 'Beats 1–4 & 8 · Cell Scenes',
+    defaultUrl: '/assets/aistudio/bg_cell_073ba44d.png',
+  },
+  {
+    id: 'bg_pipes',
+    kind: 'background',
+    fileName: 'bg_pipes.png',
+    role: 'Multi-story vertical plumbing shaft & roof hatch',
+    sceneUsage: 'Beat 5 · 30-Ft Pipe Climb',
+    defaultUrl: '/assets/aistudio/bg_pipes_429d217c.png',
+  },
+  {
+    id: 'bg_rooftop',
+    kind: 'background',
+    fileName: 'bg_rooftop.png',
+    role: 'Moonlit rooftop with open hatch & watchtower',
+    sceneUsage: 'Beat 6 · Rooftop & Raincoats',
+    defaultUrl: '/assets/aistudio/bg_rooftop_5c2260cb.png',
+  },
+  {
+    id: 'bg_bay',
+    kind: 'background',
+    fileName: 'bg_bay.png',
+    role: 'Choppy SF Bay waves with Alcatraz lighthouse',
+    sceneUsage: 'Beats 7A & 8 · Night Bay',
+    defaultUrl: '/assets/aistudio/bg_bay_8aff97ec.png',
+  },
+  {
+    id: 'map_bay',
+    kind: 'background',
+    fileName: 'map_bay.png',
+    role: 'Vintage top-down parchment map of SF Bay',
+    sceneUsage: 'Beat 7B · Escape Route Map',
+    defaultUrl: '/assets/aistudio/map_bay_02623ecd.png',
+  },
+
+  // 10 Cutout Character / Action Sprites
+  {
+    id: '0',
+    kind: 'sprite',
     fileName: '0.png',
-    role: 'Standing inmate with bent spoon',
+    role: 'Standing smirking hero with bent spoon',
     sceneUsage: 'Beat 8 · Unsolved Finale',
     defaultUrl: '/assets/aistudio/0_2bf7656b.jpg',
   },
   {
-    id: 1,
+    id: '1',
+    kind: 'sprite',
     fileName: '1.png',
-    role: 'Chipping stone wall with spoon',
-    sceneUsage: 'Beat 1 · Wall Excavation',
+    role: 'Spoon strike impact frame (wall edge right)',
+    sceneUsage: 'Beat 1 · 2-Frame Excavation',
     defaultUrl: '/assets/aistudio/1_dec804a5.png',
   },
   {
-    id: 2,
+    id: '1b_spoon',
+    kind: 'sprite',
+    fileName: '1b_spoon.png',
+    role: 'Spoon wind-up frame (arm raised back)',
+    sceneUsage: 'Beat 1 · 2-Frame Excavation',
+    defaultUrl: '/assets/aistudio/1b_spoon_57cb4579.png',
+  },
+  {
+    id: '2',
+    kind: 'sprite',
     fileName: '2.png',
-    role: 'Decoy dummy head with lantern',
+    role: 'Decoy dummy head on bed with lantern',
     sceneUsage: 'Beats 2–3 · Guard & Fake Head',
     defaultUrl: '/assets/aistudio/2_9a75cd32.png',
   },
   {
-    id: 3,
+    id: '3',
+    kind: 'sprite',
     fileName: '3.png',
-    role: 'Squeezing through wall vent hole',
-    sceneUsage: 'Beat 4 · Concrete Vent',
+    role: 'Winking hero squeezing through vent hole',
+    sceneUsage: 'Beat 4 · Concrete Vent Crawl',
     defaultUrl: '/assets/aistudio/3_71c738e4.png',
   },
   {
-    id: 4,
+    id: '4',
+    kind: 'sprite',
     fileName: '4.png',
-    role: 'Three inmates on raincoat raft',
-    sceneUsage: 'Beat 7 · Bay Escape & Map',
-    defaultUrl: '/assets/aistudio/4_ad2bf492.png',
+    role: 'Three inmates in raincoat raft (stroke A)',
+    sceneUsage: 'Beat 7A · 2-Frame Rowing',
+    defaultUrl: '/assets/aistudio/4_8bc245f3.png',
   },
   {
-    id: 5,
+    id: '4b_raft',
+    kind: 'sprite',
+    fileName: '4b_raft.png',
+    role: 'Three inmates in raincoat raft (stroke B)',
+    sceneUsage: 'Beat 7A · 2-Frame Rowing',
+    defaultUrl: '/assets/aistudio/4b_raft_4a3a2037.png',
+  },
+  {
+    id: '5',
+    kind: 'sprite',
     fileName: '5.png',
-    role: 'Lookout with wooden spyglass',
+    role: 'Hero lookout with wooden spyglass',
     sceneUsage: 'Beat 6 · Rooftop & 50 Raincoats',
     defaultUrl: '/assets/aistudio/5_e2a31be3.png',
+  },
+  {
+    id: 'guard',
+    kind: 'sprite',
+    fileName: 'guard.png',
+    role: 'Grumpy prison guard holding flashlight',
+    sceneUsage: 'Beat 2 · Guard Patrol',
+    defaultUrl: '/assets/aistudio/guard_16fec0b9.png',
+  },
+  {
+    id: 'climber',
+    kind: 'sprite',
+    fileName: 'climber.png',
+    role: 'Hero climbing vertical iron pipe upward',
+    sceneUsage: 'Beat 5 · 30-Ft Pipe Climb',
+    defaultUrl: '/assets/aistudio/climber_ccadf8d7.png',
   },
 ];
 
@@ -61,89 +172,97 @@ export const SCENE_BEATS: SceneBeat[] = [
   {
     index: 1,
     id: 'hook-excavation',
-    title: 'Wall Excavation',
+    title: '2-Frame Spoon Excavation',
     shortLabel: '01 Hook',
     start: 0.0,
     end: 3.5,
-    primarySprites: [1],
-    directorNote: 'Squash-and-stretch spoon excavation cracks a 3D wall grille open with concrete bursts and STOLEN SPOON badge.',
+    primaryAssets: ['bg_cell', '1b_spoon', '1'],
+    directorNote:
+      'True 2-frame spoon animation alternating 1b_spoon and 1.png flush to the right edge over bg_cell with recoil shake, mortar dust, and STOLEN SPOON badge.',
     accentHex: '#F59E0B',
   },
   {
     index: 2,
     id: 'guard-patrol',
-    title: 'Guard Patrol',
+    title: 'Guard Patrol & Bed Trick',
     shortLabel: '02 Guard',
     start: 3.5,
     end: 8.0,
-    primarySprites: [2],
-    directorNote: 'Cutaway cell + corridor: cartoon Guard walks past bars, sweeps flashlight, pauses with ?, fooled with ✓.',
+    primaryAssets: ['bg_cell', '2', 'guard'],
+    directorNote:
+      'Hand-drawn guard.png struts in from left, sweeps volumetric flashlight beam onto 2.png, pops ? then ✓ comic bubble, and walks briskly off right.',
     accentHex: '#38BDF8',
   },
   {
     index: 3,
     id: 'decoy-callouts',
-    title: 'Fake Head Reveal',
+    title: 'The Fake Head Reveal',
     shortLabel: '03 Decoy',
     start: 8.0,
     end: 12.0,
-    primarySprites: [2],
-    directorNote: 'Spring zoom into dummy head under flickering lantern with sequential SOAP, TOILET PAPER, REAL HAIR callouts.',
+    primaryAssets: ['bg_cell', '2'],
+    directorNote:
+      'Spring zoom into 2.png over darkened bg_cell with warm flickering lantern halo, floating motes, and stacked SOAP → TOILET PAPER → REAL HAIR tags.',
     accentHex: '#FB923C',
   },
   {
     index: 4,
     id: 'vent-crawl',
-    title: 'Concrete Vent',
+    title: 'Concrete Vent Crawl',
     shortLabel: '04 Vent',
     start: 12.0,
     end: 16.0,
-    primarySprites: [3],
-    directorNote: 'Glide through cutaway wall into warm-lit stone duct with bouncing crawl motion and swinging hinged vent grille.',
+    primaryAssets: ['bg_cell', '3'],
+    directorNote:
+      '3.png winking hero crawls with squash-and-stretch wiggle over zoomed bg_cell with smooth horizontal 2.5D parallax camera glide.',
     accentHex: '#A78BFA',
   },
   {
     index: 5,
     id: 'pipe-climb',
-    title: '30-Ft Pipe Shaft',
+    title: '30-Ft Vertical Pipe Climb',
     shortLabel: '05 Climb',
     start: 16.0,
     end: 21.0,
-    primarySprites: [0],
-    directorNote: 'Derinkuyu-style vertical race up 3-story cutaway plumbing shaft with steam valves and 10 FT → 20 FT → 30 FT signs.',
+    primaryAssets: ['bg_pipes', 'climber'],
+    directorNote:
+      'bg_pipes.png (1.45x) pans downward as climber.png hops up the pipe toward the moonlit roof hatch with steam puffs and 10 FT → 20 FT → 30 FT · ROOF! signs.',
     accentHex: '#FBBF24',
   },
   {
     index: 6,
     id: 'rooftop-raincoats',
-    title: 'Roof & 50 Raincoats',
+    title: 'Moonlit Roof & 50 Raincoats',
     shortLabel: '06 Roof',
     start: 21.0,
     end: 25.5,
-    primarySprites: [5],
-    directorNote: 'Burst onto moonlit Alcatraz roof with watchtower beams, 0→50 RAINCOATS counter, then fast drainpipe swoop.',
+    primaryAssets: ['bg_rooftop', '5'],
+    directorNote:
+      '5.png spyglass lookout pops in over bg_rooftop with animated searchlight beam, 0→50 RAINCOATS counter, and fast whip-pan downward into the bay.',
     accentHex: '#60A5FA',
   },
   {
     index: 7,
     id: 'bay-route-map',
-    title: 'Bay & Escape Map',
+    title: '2-Frame Raft & Escape Map',
     shortLabel: '07 Bay Map',
     start: 25.5,
     end: 30.5,
-    primarySprites: [4],
-    directorNote: 'Energetic raft rowing with splash bursts pulls up into semi-aerial 3D route map with 1.25 MILES TO SHORE.',
+    primaryAssets: ['bg_bay', '4', '4b_raft', 'map_bay'],
+    directorNote:
+      'Sub-beat 7A: 2-frame rowing (4/4b_raft) over choppy bg_bay with lighthouse sweep. Sub-beat 7B: whip-cut to map_bay with animated crimson route & 1.25 MILES TO SHORE.',
     accentHex: '#2DD4BF',
   },
   {
     index: 8,
     id: 'unsolved-finale',
-    title: 'Unsolved Finale',
+    title: 'Unsolved Finale & Loop',
     shortLabel: '08 Unsolved',
     start: 30.5,
     end: 34.0,
-    primarySprites: [0],
-    directorNote: 'Empty waves with bobbing oar whip-cut to smirking inmate, UNSOLVED stamp slam, DID THEY SURVIVE?, seamless loop.',
+    primaryAssets: ['bg_bay', 'bg_cell', '0'],
+    directorNote:
+      'Empty bg_bay with eerie lighthouse beam cuts to smirking 0.png over dim bg_cell, UNSOLVED stamp slam, DID THEY SURVIVE?, and seamless loop whip-zoom.',
     accentHex: '#EF4444',
   },
 ];
@@ -209,7 +328,7 @@ export const DEFAULT_CAPTION_CUES: CaptionCue[] = [
 export const SPOON_STRIKE_TIMES = [0.28, 0.76, 1.24, 1.72, 2.20, 2.68, 3.12];
 
 // Key beat transition whoosh timestamps
-export const WHOOSH_TIMES = [3.5, 8.0, 12.0, 16.0, 21.0, 24.5, 25.5, 31.7, 33.58];
+export const WHOOSH_TIMES = [3.5, 8.0, 12.0, 16.0, 21.0, 24.8, 25.5, 28.0, 31.7, 33.65];
 
 // In-world callout pop timestamps for crisp audio ticks
 export const CALLOUT_POP_TIMES = [
@@ -217,11 +336,11 @@ export const CALLOUT_POP_TIMES = [
   8.65, // SOAP
   9.55, // TOILET PAPER
   10.45, // REAL HAIR
-  17.0, // 10 FT
-  18.35, // 20 FT
-  19.75, // 30 FT · ROOF!
+  16.85, // 10 FT
+  18.25, // 20 FT
+  19.65, // 30 FT · ROOF!
   21.55, // 50 RAINCOATS counter
-  28.65, // 1.25 MILES TO SHORE
+  28.35, // 1.25 MILES TO SHORE
 ];
 
 export function clampTime(t: number): number {
@@ -305,8 +424,8 @@ export function evaluateSpoonStrikeImpulse(seconds: number): number {
   let impulse = 0;
   for (const hitTime of SPOON_STRIKE_TIMES) {
     const dt = seconds - hitTime;
-    if (dt >= 0 && dt < 0.36) {
-      const val = Math.exp(-dt * 10.5);
+    if (dt >= 0 && dt < 0.32) {
+      const val = Math.exp(-dt * 11.5);
       if (val > impulse) impulse = val;
     }
   }
@@ -314,17 +433,26 @@ export function evaluateSpoonStrikeImpulse(seconds: number): number {
 }
 
 /**
- * Returns 0..1 progress of how wide the concrete wall grille has cracked open across Beat 1.
+ * Beat 1 True 2-Frame Spoon Animation locked to SPOON_STRIKE_TIMES:
+ * Holds `1b_spoon` (arm raised wind-up) right before each strike and snaps crisply
+ * to `1` (strike impact) for 0.22s on impact.
  */
-export function evaluateExcavationCrackProgress(seconds: number): number {
-  if (seconds <= 0) return 0;
-  if (seconds >= 3.5) return 1;
-  let hits = 0;
+export function evaluateSpoonFrame(seconds: number): '1' | '1b_spoon' {
   for (const hitTime of SPOON_STRIKE_TIMES) {
-    if (seconds >= hitTime) hits++;
+    const dt = seconds - hitTime;
+    if (dt >= 0 && dt < 0.22) {
+      return '1';
+    }
   }
-  const continuous = seconds / 3.5;
-  return Math.min(1, continuous * 0.45 + (hits / SPOON_STRIKE_TIMES.length) * 0.55);
+  return '1b_spoon';
+}
+
+/**
+ * Beat 7A True 2-Frame Rowing Animation alternating crisply every 0.25s between `4` and `4b_raft`.
+ */
+export function evaluateRaftFrame(seconds: number): '4' | '4b_raft' {
+  const local = Math.max(0, seconds - 25.5);
+  return Math.floor(local / 0.25) % 2 === 0 ? '4' : '4b_raft';
 }
 
 export interface GuardPatrolState {
@@ -332,77 +460,79 @@ export interface GuardPatrolState {
   guardX: number;
   bobY: number;
   tiltZ: number;
-  facingRight: boolean;
   flashlightIntensity: number;
   flashlightAimX: number;
   flashlightAimY: number;
   questionBubble: number; // 0..1 spring scale
   checkBubble: number; // 0..1 spring scale
-  bedSpotLit: number; // 0..1 how strongly flashlight hits 2.png
+  bedSpotLit: number; // 0..1 how strongly flashlight illuminates 2.png
 }
 
 /**
- * Beat 2 (3.5s - 8.0s): Guard walks briskly in from left, pauses outside bars, sweeps flashlight
- * onto 2.png, shows '?' bubble, gets fooled with green '✓', then struts briskly away to right.
+ * Beat 2 (3.5s - 8.0s): Illustrated guard.png enters briskly from left, stops left-of-center,
+ * shines volumetric flashlight cone onto 2.png right-of-center, pops '?' then green '✓',
+ * and walks briskly off to the right.
  */
 export function evaluateGuardPatrolState(seconds: number): GuardPatrolState {
   if (seconds < 3.5 || seconds >= 8.0) {
     return {
       active: false,
-      guardX: -4.5,
+      guardX: -3.4,
       bobY: 0,
       tiltZ: 0,
-      facingRight: true,
       flashlightIntensity: 0,
-      flashlightAimX: 0,
-      flashlightAimY: -0.2,
+      flashlightAimX: 0.65,
+      flashlightAimY: -0.35,
       questionBubble: 0,
       checkBubble: 0,
       bedSpotLit: 0,
     };
   }
   const local = seconds - 3.5; // 0..4.5s
-  let guardX = -3.2;
+  let guardX = -3.4;
   let walking = false;
 
-  if (local < 1.15) {
-    // Brisk walk in from left corridor
-    const p = easeOutCubic(local / 1.15);
-    guardX = -3.2 + p * 2.15; // ends at -1.05 outside left bars
+  if (local < 1.05) {
+    const p = easeOutCubic(local / 1.05);
+    guardX = -3.4 + p * 2.66; // stops cleanly left-of-center at -0.74
     walking = true;
-  } else if (local < 3.35) {
-    // Stops outside bars to inspect the sleeping decoy
-    guardX = -1.05 + Math.sin((local - 1.15) * 1.4) * 0.06;
+  } else if (local < 3.4) {
+    guardX = -0.74 + Math.sin((local - 1.05) * 1.5) * 0.04;
     walking = false;
   } else {
-    // Fooled! Struts briskly off to the right
-    const p = easeInOutCubic((local - 3.35) / 1.15);
-    guardX = -1.05 + p * 4.55;
+    const p = easeInOutCubic((local - 3.4) / 1.1);
+    guardX = -0.74 + p * 4.44; // walks briskly off to the right
     walking = true;
   }
 
-  const walkFreq = 15.5;
-  const bobY = walking ? Math.abs(Math.sin(local * walkFreq)) * 0.16 : Math.sin(local * 3.5) * 0.025;
-  const tiltZ = walking ? Math.sin(local * walkFreq) * 0.08 : -0.04;
+  const walkFreq = 15.0;
+  const bobY = walking
+    ? Math.abs(Math.sin(local * walkFreq)) * 0.14
+    : Math.sin(local * 3.4) * 0.02;
+  const tiltZ = walking ? Math.sin(local * walkFreq) * 0.065 : -0.025;
 
-  // Sweeping flashlight cone aimed into the cell onto 2.png
-  const sweepP = Math.max(0, Math.min(1, (local - 0.65) / 2.65));
-  const flashlightAimX = -1.6 + Math.sin(sweepP * Math.PI * 1.15) * 2.35;
-  const flashlightAimY = -0.35 + Math.cos(sweepP * Math.PI * 2) * 0.22;
-  const flashlightFadeOut = local > 3.5 ? Math.max(0, 1 - (local - 3.5) / 0.8) : 1;
-  const flashlightIntensity = Math.min(1, local / 0.35) * flashlightFadeOut;
+  // Flashlight activates as guard approaches, locks onto 2.png (right-of-center x ≈ 0.62)
+  const aimSweep = Math.max(0, Math.min(1, (local - 0.75) / 0.85));
+  const subtleInspect =
+    local >= 1.6 && local < 3.2 ? Math.sin((local - 1.6) * 4.2) * 0.16 : 0;
+  const flashlightAimX = -0.15 + easeOutCubic(aimSweep) * 0.82 + subtleInspect;
+  const flashlightAimY = -0.42 + Math.cos(local * 2.8) * 0.08;
 
-  // How strongly beam illuminates bed at center (x ≈ 0.25)
-  const beamDist = Math.abs(flashlightAimX - 0.25);
-  const bedSpotLit = Math.max(0, 1 - beamDist / 1.85) * flashlightIntensity;
+  const fadeIn = Math.min(1, local / 0.35);
+  const fadeOut = local > 3.55 ? Math.max(0, 1 - (local - 3.55) / 0.65) : 1;
+  const flashlightIntensity = fadeIn * fadeOut;
 
-  // '?' bubble pops 1.45s -> 2.65s; green '✓' pops 2.72s -> 3.85s
+  // Bed dummy head at x ≈ 0.62 brightens smoothly as beam lands on it
+  const beamDist = Math.abs(flashlightAimX - 0.62);
+  const bedSpotLit = Math.max(0, 1 - beamDist / 1.15) * flashlightIntensity;
+
+  // '?' bubble pops 1.45s -> 2.65s; green '✓' pops 2.72s -> 3.90s
   const questionBubble =
     local >= 1.45 && local < 2.65
       ? easeOutBack(Math.min(1, (local - 1.45) / 0.22))
       : 0;
   const checkBubble =
-    local >= 2.72 && local < 3.95
+    local >= 2.72 && local < 3.9
       ? easeOutBack(Math.min(1, (local - 2.72) / 0.22))
       : 0;
 
@@ -411,7 +541,6 @@ export function evaluateGuardPatrolState(seconds: number): GuardPatrolState {
     guardX,
     bobY,
     tiltZ,
-    facingRight: true,
     flashlightIntensity,
     flashlightAimX,
     flashlightAimY,
@@ -424,7 +553,7 @@ export function evaluateGuardPatrolState(seconds: number): GuardPatrolState {
 export interface PipeClimbState {
   active: boolean;
   progress: number; // 0..1 across 16.0..21.0s
-  climbY: number; // 0..18 world vertical units
+  bgPanY: number; // downward pan of scaled bg_pipes.png (positive -> negative)
   hopOffset: number;
   wiggleZ: number;
   steamPulse: number;
@@ -436,7 +565,7 @@ export function evaluatePipeClimbState(seconds: number): PipeClimbState {
     return {
       active: false,
       progress: 0,
-      climbY: 0,
+      bgPanY: 0,
       hopOffset: 0,
       wiggleZ: 0,
       steamPulse: 0,
@@ -445,10 +574,12 @@ export function evaluatePipeClimbState(seconds: number): PipeClimbState {
   }
   const local = seconds - 16.0; // 0..5.0s
   const progress = Math.max(0, Math.min(1, local / 5.0));
-  const climbY = easeInOutCubic(progress) * 16.5;
-  const hopPhase = local * 8.5;
-  const hopOffset = Math.abs(Math.sin(hopPhase)) * 0.28;
-  const wiggleZ = Math.sin(hopPhase) * 0.095;
+  const eased = easeInOutCubic(progress);
+  // Pan bg_pipes.png downward (+1.45 -> -1.45) so viewer climbs UP 3 full stories toward roof hatch
+  const bgPanY = 1.45 - eased * 2.9;
+  const hopPhase = local * 8.6;
+  const hopOffset = Math.abs(Math.sin(hopPhase)) * 0.16;
+  const wiggleZ = Math.sin(hopPhase) * 0.055;
   const steamPulse = (local * 1.4) % 1;
   const floorIndex: 0 | 1 | 2 | 3 =
     local >= 3.65 ? 3 : local >= 2.25 ? 2 : local >= 0.85 ? 1 : 0;
@@ -456,7 +587,7 @@ export function evaluatePipeClimbState(seconds: number): PipeClimbState {
   return {
     active: true,
     progress,
-    climbY,
+    bgPanY,
     hopOffset,
     wiggleZ,
     steamPulse,
@@ -469,8 +600,7 @@ export interface RooftopState {
   localTime: number;
   raincoatCount: number; // 0..50
   counterPop: number;
-  inflationPuff: number;
-  drainpipeSwoop: number; // 0..1 from 24.5s..25.5s
+  whipDown: number; // 0..1 during final 0.7s (24.8s..25.5s)
 }
 
 export function evaluateRooftopState(seconds: number): RooftopState {
@@ -480,78 +610,98 @@ export function evaluateRooftopState(seconds: number): RooftopState {
       localTime: 0,
       raincoatCount: 0,
       counterPop: 0,
-      inflationPuff: 0,
-      drainpipeSwoop: 0,
+      whipDown: 0,
     };
   }
   const local = seconds - 21.0; // 0..4.5s
-  const countP = Math.max(0, Math.min(1, (local - 0.5) / 2.2));
+  const countP = Math.max(0, Math.min(1, (local - 0.45) / 2.25));
   const raincoatCount = Math.round(easeOutCubic(countP) * 50);
-  const counterPop = local >= 0.45 && local < 3.45
-    ? easeOutBack(Math.min(1, (local - 0.45) / 0.24))
-    : 0;
-  const inflationPuff = Math.sin(local * 11) * 0.5 + 0.5;
-  const drainpipeSwoop = local >= 3.45 ? easeInOutCubic((local - 3.45) / 1.05) : 0;
+  const counterPop =
+    local >= 0.4 && local < 3.85
+      ? easeOutBack(Math.min(1, (local - 0.4) / 0.24))
+      : 0;
+  // Final 0.7s (24.8s - 25.5s): fast whip-pan downward into the bay
+  const whipDown = local >= 3.8 ? easeInOutCubic((local - 3.8) / 0.7) : 0;
 
   return {
     active: true,
     localTime: local,
     raincoatCount,
     counterPop,
-    inflationPuff,
-    drainpipeSwoop,
+    whipDown,
   };
 }
 
 export interface BayRouteMapState {
   active: boolean;
+  phase: 'none' | 'raft-rowing' | 'vintage-map';
   localTime: number;
-  aerialPull: number; // 0..1 from 28.0s..30.5s
-  routeProgress: number; // 0..1 animated dashed red route
+  raftFrame: '4' | '4b_raft';
+  mapZoom: number; // 1.04 -> 1.14 in Sub-beat 7B
+  routeProgress: number; // 0..1 animated crimson dashed route in Sub-beat 7B
   showDistanceTag: boolean;
   distanceTagScale: number;
+  cutFlash: number; // 0..1 snappy whip-cut flash at 28.0s
 }
 
 export function evaluateBayRouteMapState(seconds: number): BayRouteMapState {
   if (seconds < 25.5 || seconds >= 30.5) {
     return {
       active: false,
+      phase: 'none',
       localTime: 0,
-      aerialPull: 0,
+      raftFrame: '4',
+      mapZoom: 1.04,
       routeProgress: 0,
       showDistanceTag: false,
       distanceTagScale: 0,
+      cutFlash: 0,
     };
   }
   const local = seconds - 25.5; // 0..5.0s
-  const aerialPull = local >= 2.5 ? easeInOutCubic((local - 2.5) / 2.2) : 0;
-  const routeProgress = local >= 2.75 ? easeOutCubic(Math.min(1, (local - 2.75) / 1.95)) : 0;
-  const showDistanceTag = local >= 3.1;
+  const phase: 'raft-rowing' | 'vintage-map' =
+    local < 2.5 ? 'raft-rowing' : 'vintage-map';
+  const raftFrame = evaluateRaftFrame(seconds);
+
+  const mapLocal = Math.max(0, local - 2.5); // 0..2.5s across 28.0..30.5s
+  const mapProgress = Math.min(1, mapLocal / 2.5);
+  const mapZoom = 1.04 + easeInOutCubic(mapProgress) * 0.1;
+
+  const routeProgress =
+    phase === 'vintage-map'
+      ? easeOutCubic(Math.max(0, Math.min(1, (mapLocal - 0.12) / 2.05)))
+      : 0;
+  const showDistanceTag = phase === 'vintage-map' && mapLocal >= 0.35;
   const distanceTagScale = showDistanceTag
-    ? easeOutBack(Math.min(1, (local - 3.1) / 0.26))
+    ? easeOutBack(Math.min(1, (mapLocal - 0.35) / 0.24))
     : 0;
+
+  const cutDist = Math.abs(local - 2.5);
+  const cutFlash = cutDist < 0.12 ? (1 - cutDist / 0.12) * 0.36 : 0;
 
   return {
     active: true,
+    phase,
     localTime: local,
-    aerialPull,
+    raftFrame,
+    mapZoom,
     routeProgress,
     showDistanceTag,
     distanceTagScale,
+    cutFlash,
   };
 }
 
 export interface FinaleVisualState {
   phase: 'none' | 'empty-bay' | 'smirk-stamp';
-  activeSprite: 0 | null;
+  activeSprite: '0' | null;
   flashIntensity: number;
-  searchlightFrozen: boolean;
   stampVisible: boolean;
   stampAge: number;
   stampScale: number;
   questionCalloutVisible: boolean;
   questionCalloutScale: number;
-  loopWhipProgress: number; // 0..1 in final 0.45s
+  loopWhipProgress: number; // 0..1 in final 0.35s (33.65s..34.0s)
   vignetteStrength: number;
 }
 
@@ -562,26 +712,25 @@ export function evaluateFinaleState(seconds: number): FinaleVisualState {
       phase: 'none',
       activeSprite: null,
       flashIntensity: 0,
-      searchlightFrozen: false,
       stampVisible: false,
       stampAge: 0,
       stampScale: 1,
       questionCalloutVisible: false,
       questionCalloutScale: 0,
       loopWhipProgress: 0,
-      vignetteStrength: 0.28,
+      vignetteStrength: 0.24,
     };
   }
 
   const local = t - 30.5; // 0..3.5s
-  const cutTime = 1.2; // 31.7s whip-cut from empty bay + oar -> 0.png smirking inmate
-  const phase: 'empty-bay' | 'smirk-stamp' = local < cutTime ? 'empty-bay' : 'smirk-stamp';
-  const activeSprite: 0 | null = phase === 'smirk-stamp' ? 0 : null;
+  const cutTime = 1.2; // 31.7s crisp whip-cut from empty bay -> 0.png over dim bg_cell
+  const phase: 'empty-bay' | 'smirk-stamp' =
+    local < cutTime ? 'empty-bay' : 'smirk-stamp';
+  const activeSprite: '0' | null = phase === 'smirk-stamp' ? '0' : null;
 
   const cutDist = Math.abs(local - cutTime);
-  const flashIntensity = cutDist < 0.14 ? (1 - cutDist / 0.14) * 0.52 : 0;
+  const flashIntensity = cutDist < 0.13 ? (1 - cutDist / 0.13) * 0.45 : 0;
 
-  const searchlightFrozen = local >= 1.55;
   const stampStart = 1.65; // 32.15s absolute
   const stampVisible = local >= stampStart;
   const stampAge = Math.max(0, local - stampStart);
@@ -599,17 +748,16 @@ export function evaluateFinaleState(seconds: number): FinaleVisualState {
     ? easeOutBack(Math.min(1, (local - questionStart) / 0.24))
     : 0;
 
-  // Final 0.45s whip-zoom back toward masonry for seamless loop to 0.0s
-  const loopWhipProgress = local >= 3.05 ? easeInOutCubic((local - 3.05) / 0.45) : 0;
+  // Final 0.35s (33.65s - 34.0s): clean whip-zoom into bg_cell for seamless loop to 0.0s
+  const loopWhipProgress =
+    local >= 3.15 ? easeInOutCubic((local - 3.15) / 0.35) : 0;
 
-  // Keep vignette mobile-friendly (max 0.42)
-  const vignetteStrength = 0.30 + Math.min(0.12, (local / 3.5) * 0.12);
+  const vignetteStrength = 0.28 + Math.min(0.12, (local / 3.5) * 0.12);
 
   return {
     phase,
     activeSprite,
     flashIntensity,
-    searchlightFrozen,
     stampVisible,
     stampAge,
     stampScale,
@@ -634,7 +782,9 @@ export interface CameraRigPose {
 }
 
 /**
- * Deterministic high-energy 2.5D cutaway camera choreography across all 8 beats (0.0s - 34.0s).
+ * Deterministic 2.5D paper-theater camera choreography across all 8 beats (0.0s - 34.0s).
+ * Engineered so full-bleed background planes at Z = -2.8 never reveal dark edges while foreground
+ * character cutouts at Z = -0.35..+0.55 achieve genuine parallax depth separation.
  */
 export function evaluateCameraRig(seconds: number): CameraRigPose {
   const t = clampTime(seconds);
@@ -644,146 +794,152 @@ export function evaluateCameraRig(seconds: number): CameraRigPose {
     case 'hook-excavation': {
       const strike = evaluateSpoonStrikeImpulse(t);
       const zoom = easeInOutCubic(progress);
-      // Fast snap-in on opening 0.25s + rhythmic impact recoil shakes
-      const snap = easeOutCubic(Math.min(1, localTime / 0.28));
-      const shakeX = strike * Math.sin(t * 92) * 0.15;
-      const shakeY = strike * Math.cos(t * 108) * 0.12;
-      const shakeRoll = strike * Math.sin(t * 76) * 0.032;
+      const snap = easeOutCubic(Math.min(1, localTime / 0.25));
+      const shakeX = strike * Math.sin(t * 94) * 0.095;
+      const shakeY = strike * Math.cos(t * 110) * 0.08;
+      const shakeRoll = strike * Math.sin(t * 78) * 0.022;
       return {
         sceneId: scene.id,
-        posX: -0.45 * (1 - snap) + 0.25 * zoom + shakeX,
-        posY: 0.12 + 0.16 * zoom + shakeY,
-        posZ: 7.45 - 1.55 * zoom - strike * 0.2,
-        lookX: 0.22 * zoom,
-        lookY: 0.08 + 0.1 * zoom,
+        posX: -0.14 * (1 - snap) + 0.08 * zoom + shakeX,
+        posY: 0.04 + 0.06 * zoom + shakeY,
+        posZ: 6.45 - 0.55 * zoom - strike * 0.14,
+        lookX: 0.04 * zoom,
+        lookY: 0.02,
         lookZ: 0,
-        rollZ: -0.02 + 0.03 * zoom + shakeRoll,
-        fov: 43 - 3.5 * zoom,
+        rollZ: -0.008 + 0.012 * zoom + shakeRoll,
+        fov: 42 - 2.0 * zoom,
         shakeMag: strike,
       };
     }
 
     case 'guard-patrol': {
-      // Fast snappy whip-pan in first 0.35s revealing cutaway cell + hallway simultaneously
-      const whip = easeOutCubic(Math.min(1, localTime / 0.35));
-      const subtleTrack = Math.sin(progress * Math.PI) * 0.22;
+      const whip = easeOutCubic(Math.min(1, localTime / 0.3));
+      const subtleParallax = Math.sin(progress * Math.PI) * 0.16;
       return {
         sceneId: scene.id,
-        posX: 2.2 * (1 - whip) - 0.12 + subtleTrack,
-        posY: 0.35,
-        posZ: 8.35 - 0.45 * progress,
-        lookX: 0.08,
-        lookY: -0.05,
+        posX: 0.38 * (1 - whip) - 0.08 + subtleParallax,
+        posY: 0.04,
+        posZ: 6.65 - 0.25 * progress,
+        lookX: 0.02,
+        lookY: -0.02,
         lookZ: 0,
-        rollZ: 0.04 * (1 - whip),
-        fov: 44,
+        rollZ: 0.014 * (1 - whip),
+        fov: 42,
         shakeMag: 0,
       };
     }
 
     case 'decoy-callouts': {
-      // Snappy spring zoom straight into the dummy head
-      const springZoom = easeOutBack(Math.min(1, localTime / 0.65));
+      const springZoom = easeOutBack(Math.min(1, localTime / 0.58));
       const creep = easeInOutCubic(progress);
       return {
         sceneId: scene.id,
-        posX: 0.05 + Math.sin(progress * Math.PI) * 0.1,
-        posY: 0.15 + 0.25 * creep,
-        posZ: 7.4 - 1.85 * Math.min(1.06, springZoom) - 0.75 * creep,
-        lookX: 0.04,
-        lookY: -0.06 + 0.32 * creep,
+        posX: Math.sin(progress * Math.PI) * 0.08,
+        posY: 0.06 + 0.12 * creep,
+        posZ: 6.5 - 0.85 * Math.min(1.06, springZoom) - 0.35 * creep,
+        lookX: 0,
+        lookY: -0.05 + 0.1 * creep,
         lookZ: 0,
-        rollZ: -0.015 * creep,
-        fov: 42 - 3 * creep,
+        rollZ: -0.01 * creep,
+        fov: 41 - 1.5 * creep,
         shakeMag: 0,
       };
     }
 
     case 'vent-crawl': {
-      // Camera glides through the cutaway wall into the jagged stone duct
       const glide = easeInOutCubic(progress);
-      const entryWhip = easeOutCubic(Math.min(1, localTime / 0.35));
+      const entryWhip = easeOutCubic(Math.min(1, localTime / 0.32));
       return {
         sceneId: scene.id,
-        posX: -1.4 * (1 - entryWhip) - 0.55 + 1.25 * glide,
-        posY: 0.08 + 0.22 * Math.sin(progress * Math.PI),
-        posZ: 7.2 - 1.05 * glide,
-        lookX: 0.15 * (glide - 0.4),
-        lookY: 0.16,
+        posX: -0.32 * (1 - entryWhip) - 0.28 + 0.56 * glide,
+        posY: 0.04 + 0.08 * Math.sin(progress * Math.PI),
+        posZ: 6.35 - 0.42 * glide,
+        lookX: 0.06 * (glide - 0.5),
+        lookY: 0.04,
         lookZ: 0,
-        rollZ: -0.03 + 0.06 * glide,
-        fov: 43,
+        rollZ: -0.014 + 0.028 * glide,
+        fov: 41.5,
         shakeMag: 0,
       };
     }
 
     case 'pipe-climb': {
-      // Derinkuyu-style vertical race UPWARD along 3-story cutaway plumbing shaft
       const climb = evaluatePipeClimbState(t);
-      const whip = easeOutCubic(Math.min(1, localTime / 0.32));
       return {
         sceneId: scene.id,
-        posX: 0.18 * Math.sin(localTime * 2.2) + 1.1 * (1 - whip),
-        posY: climb.climbY + 0.4,
-        posZ: 7.65 - 0.45 * Math.sin(progress * Math.PI),
+        posX: Math.sin(localTime * 2.1) * 0.08,
+        posY: 0.04 + climb.progress * 0.16,
+        posZ: 6.55 - climb.progress * 0.52,
         lookX: 0,
-        lookY: climb.climbY + 0.75,
+        lookY: 0.06 + climb.progress * 0.12,
         lookZ: 0,
-        rollZ: -0.018 * Math.sin(localTime * 3.1),
-        fov: 45,
+        rollZ: Math.sin(localTime * 3.0) * 0.01,
+        fov: 42,
         shakeMag: 0,
       };
     }
 
     case 'rooftop-raincoats': {
       const roof = evaluateRooftopState(t);
-      const burstUp = easeOutCubic(Math.min(1, localTime / 0.42));
-      if (roof.drainpipeSwoop > 0) {
-        // Fast downward swoop along exterior drainpipe straight to rocky shoreline
-        const s = roof.drainpipeSwoop;
+      const burstUp = easeOutCubic(Math.min(1, localTime / 0.36));
+      if (roof.whipDown > 0) {
+        const s = roof.whipDown;
         return {
           sceneId: scene.id,
-          posX: 0.45 * s,
-          posY: 0.45 - s * 4.8,
-          posZ: 7.2 - 1.1 * s,
-          lookX: 0.2 * s,
-          lookY: 0.2 - s * 5.2,
+          posX: 0.06 * s,
+          posY: 0.08 - s * 1.15,
+          posZ: 6.2 - s * 0.85,
+          lookX: 0,
+          lookY: -s * 1.35,
           lookZ: 0,
-          rollZ: -0.06 * s,
-          fov: 44 + 7 * s,
+          rollZ: -0.03 * s,
+          fov: 42 + 4.5 * s,
           shakeMag: 0,
         };
       }
       return {
         sceneId: scene.id,
-        posX: -0.25 + 0.55 * progress,
-        posY: -1.1 * (1 - burstUp) + 0.45,
-        posZ: 7.45 - 0.5 * progress,
-        lookX: 0.08,
-        lookY: 0.25,
+        posX: -0.18 + 0.36 * progress,
+        posY: -0.28 * (1 - burstUp) + 0.08,
+        posZ: 6.55 - 0.35 * progress,
+        lookX: 0.02,
+        lookY: 0.04,
         lookZ: 0,
-        rollZ: -0.015 + 0.025 * progress,
-        fov: 43,
+        rollZ: -0.008 + 0.016 * progress,
+        fov: 42,
         shakeMag: 0,
       };
     }
 
     case 'bay-route-map': {
       const bay = evaluateBayRouteMapState(t);
-      const sway = Math.sin(localTime * 2.1) * 0.22 * (1 - bay.aerialPull);
-      const heave = Math.cos(localTime * 2.6) * 0.12 * (1 - bay.aerialPull);
-      // 25.5–28.0s low choppy water -> 28.0–30.5s smooth pull UP and BACK into semi-aerial 3D map
-      const a = bay.aerialPull;
+      if (bay.phase === 'vintage-map') {
+        // Locked clean perpendicular framing over map_bay.png so 2D overlay route coordinates stay 100% aligned
+        return {
+          sceneId: scene.id,
+          posX: 0,
+          posY: 0,
+          posZ: 6.45,
+          lookX: 0,
+          lookY: 0,
+          lookZ: 0,
+          rollZ: 0,
+          fov: 42,
+          shakeMag: 0,
+        };
+      }
+      const sway = Math.sin(localTime * 2.2) * 0.14;
+      const heave = Math.cos(localTime * 2.8) * 0.06;
       return {
         sceneId: scene.id,
-        posX: sway + a * 0.55,
-        posY: 0.25 + heave + a * 5.85,
-        posZ: 7.55 + a * 5.2,
+        posX: sway,
+        posY: 0.02 + heave,
+        posZ: 6.45 - 0.25 * Math.min(1, localTime / 2.5),
         lookX: sway * 0.2,
-        lookY: -0.18 - a * 0.75,
-        lookZ: -a * 3.8,
-        rollZ: Math.sin(localTime * 1.8) * 0.038 * (1 - a),
-        fov: 44 + a * 4,
+        lookY: -0.04,
+        lookZ: 0,
+        rollZ: Math.sin(localTime * 2.0) * 0.018,
+        fov: 42,
         shakeMag: 0,
       };
     }
@@ -794,37 +950,37 @@ export function evaluateCameraRig(seconds: number): CameraRigPose {
         const subP = Math.min(1, localTime / 1.2);
         return {
           sceneId: scene.id,
-          posX: -0.35 + 0.7 * subP,
-          posY: 0.55,
-          posZ: 6.8 - 0.65 * subP,
+          posX: -0.14 + 0.28 * subP,
+          posY: 0.04,
+          posZ: 6.45 - 0.38 * subP,
           lookX: 0,
-          lookY: -0.65,
+          lookY: 0.02,
           lookZ: 0,
-          rollZ: 0.02 * Math.sin(localTime * 2.2),
-          fov: 43,
+          rollZ: 0.01 * Math.sin(localTime * 2.4),
+          fov: 42,
           shakeMag: 0,
         };
       }
       const afterCut = Math.max(0, localTime - 1.2);
       const stampShake =
         finale.stampVisible && finale.stampAge < 0.3
-          ? Math.exp(-finale.stampAge * 13) * 0.18
+          ? Math.exp(-finale.stampAge * 13) * 0.13
           : 0;
       const shakeX = stampShake * Math.sin(t * 95);
       const shakeY = stampShake * Math.cos(t * 112);
-      const zoom = easeOutCubic(Math.min(1, afterCut / 0.8));
+      const zoom = easeOutCubic(Math.min(1, afterCut / 0.85));
       const loopWhip = finale.loopWhipProgress;
 
       return {
         sceneId: scene.id,
-        posX: shakeX - loopWhip * 0.9,
-        posY: 0.22 + 0.12 * zoom + shakeY,
-        posZ: 6.75 - 0.85 * zoom - loopWhip * 2.4,
-        lookX: loopWhip * 0.45,
-        lookY: 0.24,
+        posX: shakeX - loopWhip * 0.22,
+        posY: 0.04 + 0.06 * zoom + shakeY,
+        posZ: 6.4 - 0.45 * zoom - loopWhip * 1.15,
+        lookX: loopWhip * 0.08,
+        lookY: 0.05,
         lookZ: 0,
-        rollZ: 0.012 * zoom + stampShake * 0.16 - loopWhip * 0.08,
-        fov: 41 + loopWhip * 11,
+        rollZ: 0.008 * zoom + stampShake * 0.12 - loopWhip * 0.03,
+        fov: 41 + loopWhip * 6.5,
         shakeMag: stampShake,
       };
     }
@@ -832,20 +988,59 @@ export function evaluateCameraRig(seconds: number): CameraRigPose {
 }
 
 /**
- * Matches uploaded filenames like "0.png", "3_custom.webp", "voice.mp3", "narration.wav".
+ * Maps uploaded filenames to any of the 15 asset slots or voiceover audio.
+ * Supports names like "bg_cell.png", "bg_pipes.png", "bg_rooftop.png", "bg_bay.png", "map_bay.png",
+ * "1b_spoon.png", "4b_raft.png", "guard.png", "climber.png", "0.png".."5.png", and "voice.mp3".
  */
 export function parseAssetTargetFromFilename(
   filename: string,
-): { kind: 'sprite'; slot: SpriteSlotId } | { kind: 'audio' } | null {
+): { kind: 'asset'; slot: AssetSlotId } | { kind: 'audio' } | null {
   const clean = filename.trim().toLowerCase();
-  if (/\.(mp3|wav|ogg|m4a|aac|flac|webm)$/.test(clean) || clean.includes('voice')) {
-    if (!/\.(png|jpe?g|webp|gif|avif)$/.test(clean)) {
-      return { kind: 'audio' };
-    }
+  const isImage = /\.(png|jpe?g|webp|gif|avif)$/.test(clean);
+  const isAudio = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/.test(clean);
+
+  if (isAudio || (clean.includes('voice') && !isImage)) {
+    return { kind: 'audio' };
   }
-  const match = clean.match(/(?:^|[^0-9])([0-5])(?:[^0-9]|$)/);
-  if (match && /\.(png|jpe?g|webp|gif|avif)$/.test(clean)) {
-    return { kind: 'sprite', slot: Number(match[1]) as SpriteSlotId };
+  if (!isImage) return null;
+
+  // Match named backgrounds & multi-char sprites first before single-digit 0-5 fallback
+  if (clean.includes('bg_cell') || clean.includes('cell_bg')) {
+    return { kind: 'asset', slot: 'bg_cell' };
   }
+  if (clean.includes('bg_pipes') || clean.includes('pipes_bg')) {
+    return { kind: 'asset', slot: 'bg_pipes' };
+  }
+  if (clean.includes('bg_rooftop') || clean.includes('rooftop')) {
+    return { kind: 'asset', slot: 'bg_rooftop' };
+  }
+  if (clean.includes('map_bay') || clean.includes('bay_map')) {
+    return { kind: 'asset', slot: 'map_bay' };
+  }
+  if (clean.includes('bg_bay')) {
+    return { kind: 'asset', slot: 'bg_bay' };
+  }
+  if (clean.includes('1b_spoon') || clean.includes('1b')) {
+    return { kind: 'asset', slot: '1b_spoon' };
+  }
+  if (clean.includes('4b_raft') || clean.includes('4b')) {
+    return { kind: 'asset', slot: '4b_raft' };
+  }
+  if (clean.includes('guard')) {
+    return { kind: 'asset', slot: 'guard' };
+  }
+  if (clean.includes('climber')) {
+    return { kind: 'asset', slot: 'climber' };
+  }
+
+  const digitMatch = clean.match(/(?:^|[^0-9a-z])([0-5])(?:[^0-9a-z]|$)/);
+  if (digitMatch) {
+    return { kind: 'asset', slot: digitMatch[1] as SpriteCharacterId };
+  }
+  const leadingDigit = clean.match(/^([0-5])(?:[_.-]|$)/);
+  if (leadingDigit) {
+    return { kind: 'asset', slot: leadingDigit[1] as SpriteCharacterId };
+  }
+
   return null;
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import {
+  DEFAULT_ASSET_META,
   DEFAULT_CAPTION_CUES,
-  DEFAULT_SPRITE_META,
   TOTAL_DURATION,
   clampTime,
   getCaptionAtTime,
@@ -10,20 +10,20 @@ import {
   parseAssetTargetFromFilename,
 } from './core/timeline';
 import type {
+  AssetSlotId,
   CaptionCue,
   CaptionSegment,
   ExportFps,
   ExportProgress,
   GuideSettings,
-  SpriteAssetSlot,
-  SpriteSlotId,
+  StudioAssetSlot,
   VoiceoverAsset,
 } from './types/studio';
 import { AlcatrazDioramaEngine } from './scene/alcatrazDiorama';
 import {
-  createFallbackSilhouetteCanvas,
+  createFallbackAssetCanvas,
   loadHtmlImage,
-  processSpriteToCutoutCanvas,
+  processAssetToCanvas,
 } from './utils/spriteCutout';
 import { drawBroadcastOverlay } from './utils/broadcastOverlay';
 import { StudioAudioMixer } from './utils/foleyAudio';
@@ -58,9 +58,10 @@ function parseBracketedCaption(input: string): CaptionSegment[] {
   return segments.length > 0 ? segments : [{ text: input }];
 }
 
-function buildInitialSprites(): SpriteAssetSlot[] {
-  return DEFAULT_SPRITE_META.map((meta) => ({
+function buildInitialAssets(): StudioAssetSlot[] {
+  return DEFAULT_ASSET_META.map((meta) => ({
     id: meta.id,
+    kind: meta.kind,
     fileName: meta.fileName,
     role: meta.role,
     sceneUsage: meta.sceneUsage,
@@ -82,7 +83,7 @@ export default function App() {
   const exportAbortRef = useRef<AbortController | null>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
-  // Playback refs to avoid tearing down WebGL or firing 60Hz unnecessary state churn
+  // Playback refs so React HUD state never tears down WebGL or churns at 60Hz
   const timeRef = useRef<number>(0);
   const playingRef = useRef<boolean>(false);
   const loopingRef = useRef<boolean>(true);
@@ -107,12 +108,12 @@ export default function App() {
     showCaptions: true,
     autoCutoutBg: true,
     atmosphericGrade: true,
-    moodBlend: 75,
+    moodBlend: 40, // Harmonized lighter natural blend over Don't Starve backgrounds
   });
 
-  const [sprites, setSprites] = useState<SpriteAssetSlot[]>(buildInitialSprites);
-  const [spritePreviews, setSpritePreviews] = useState<
-    Partial<Record<SpriteSlotId, string>>
+  const [assets, setAssets] = useState<StudioAssetSlot[]>(buildInitialAssets);
+  const [assetPreviews, setAssetPreviews] = useState<
+    Partial<Record<AssetSlotId, string>>
   >({});
   const [captions, setCaptions] = useState<CaptionCue[]>(DEFAULT_CAPTION_CUES);
   const [voiceover, setVoiceover] = useState<VoiceoverAsset>({
@@ -135,7 +136,6 @@ export default function App() {
     error: null,
   });
 
-  // Keep refs synchronized
   useEffect(() => {
     captionsRef.current = captions;
     renderOverlayAtTime(timeRef.current);
@@ -170,7 +170,7 @@ export default function App() {
     });
   }, []);
 
-  // Mount Three.js WebGL Engine + Audio Mixer once
+  // Mount Three.js Paper-Theater Engine + Audio Mixer once
   useEffect(() => {
     const mountEl = webglMountRef.current;
     if (!mountEl) return;
@@ -192,7 +192,6 @@ export default function App() {
     });
     resizeObserver.observe(mountEl);
 
-    // Ensure web fonts have loaded then redraw overlay crisp
     if (document.fonts && document.fonts.ready) {
       void document.fonts.ready.then(() => {
         renderOverlayAtTime(timeRef.current);
@@ -210,20 +209,20 @@ export default function App() {
     };
   }, [renderOverlayAtTime]);
 
-  // Process and push sprites into Three.js whenever URLs, cutout, or atmospheric grade change
+  // Process & push all 15 assets into Three.js whenever URLs, cutout, or atmospheric grade change
   useEffect(() => {
     let cancelled = false;
 
-    const syncAllSprites = async () => {
+    const syncAllAssets = async () => {
       const engine = engineRef.current;
       if (!engine) return;
 
-      for (const slot of sprites) {
+      for (const slot of assets) {
         if (cancelled) return;
         if (slot.isFallback || !slot.currentUrl) {
-          const fallbackCanvas = createFallbackSilhouetteCanvas(slot.id);
-          engine.setSpriteCanvas(slot.id, fallbackCanvas);
-          setSpritePreviews((prev) => ({
+          const fallbackCanvas = createFallbackAssetCanvas(slot.id, slot.kind);
+          engine.setAssetCanvas(slot.id, fallbackCanvas);
+          setAssetPreviews((prev) => ({
             ...prev,
             [slot.id]: fallbackCanvas.toDataURL('image/png'),
           }));
@@ -238,45 +237,45 @@ export default function App() {
           }
           if (cancelled) return;
 
-          const processed = processSpriteToCutoutCanvas(img, {
+          const processed = processAssetToCanvas(img, {
+            slotId: slot.id,
+            kind: slot.kind,
             autoCutoutBg: guides.autoCutoutBg,
             atmosphericGrade: guides.atmosphericGrade,
             moodBlend: guides.moodBlend,
-            maxDim: 1024,
           });
-          engine.setSpriteCanvas(slot.id, processed.canvas);
+          engine.setAssetCanvas(slot.id, processed.canvas);
 
           // Generate lightweight thumbnail preview for the inspector card
           const thumb = document.createElement('canvas');
-          const scale = Math.min(1, 220 / Math.max(processed.width, processed.height));
+          const scale = Math.min(1, 200 / Math.max(processed.width, processed.height));
           thumb.width = Math.max(1, Math.round(processed.width * scale));
           thumb.height = Math.max(1, Math.round(processed.height * scale));
           const tCtx = thumb.getContext('2d');
           if (tCtx) {
             tCtx.drawImage(processed.canvas, 0, 0, thumb.width, thumb.height);
-            setSpritePreviews((prev) => ({
+            setAssetPreviews((prev) => ({
               ...prev,
               [slot.id]: thumb.toDataURL('image/png'),
             }));
           }
         } catch {
-          const fallbackCanvas = createFallbackSilhouetteCanvas(slot.id);
-          engine.setSpriteCanvas(slot.id, fallbackCanvas);
+          const fallbackCanvas = createFallbackAssetCanvas(slot.id, slot.kind);
+          engine.setAssetCanvas(slot.id, fallbackCanvas);
         }
       }
     };
 
     const timerId = window.setTimeout(() => {
-      void syncAllSprites();
-    }, 35);
+      void syncAllAssets();
+    }, 30);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timerId);
     };
-  }, [sprites, guides.autoCutoutBg, guides.atmosphericGrade, guides.moodBlend]);
+  }, [assets, guides.autoCutoutBg, guides.atmosphericGrade, guides.moodBlend]);
 
-  // Sync audio mixer settings
   useEffect(() => {
     audioMixerRef.current?.setFoleyEnabled(foleyEnabled);
   }, [foleyEnabled]);
@@ -289,7 +288,7 @@ export default function App() {
     );
   }, [voiceover.volume, voiceover.muted, voiceover.offsetSeconds]);
 
-  // Timeline animation loop (only runs while playing; zero idle CPU burn when paused!)
+  // Timeline animation loop (zero idle CPU burn when paused)
   useEffect(() => {
     playingRef.current = isPlaying;
     engineRef.current?.setPlaying(isPlaying);
@@ -332,7 +331,6 @@ export default function App() {
       renderOverlayAtTime(nextT);
       audioMixerRef.current?.syncDuringPlayback(nextT);
 
-      // Throttle React scrubber UI updates to ~20Hz so DOM never fights 60fps canvas
       if (now - lastUiSyncRef.current >= 48 || !playingRef.current) {
         lastUiSyncRef.current = now;
         setCurrentTime(nextT);
@@ -370,7 +368,6 @@ export default function App() {
     handleSeek(0);
   }, [handleSeek]);
 
-  // Keyboard shortcuts: Space to Play/Pause, Left/Right arrows to nudge 0.5s
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -404,10 +401,10 @@ export default function App() {
     }, 4500);
   }, []);
 
-  const handleUploadSingleSprite = useCallback(
-    (slotId: SpriteSlotId, file: File) => {
+  const handleUploadSingleAsset = useCallback(
+    (slotId: AssetSlotId, file: File) => {
       const url = URL.createObjectURL(file);
-      setSprites((prev) =>
+      setAssets((prev) =>
         prev.map((item) => {
           if (item.id !== slotId) return item;
           if (item.isCustom && item.currentUrl) {
@@ -427,8 +424,8 @@ export default function App() {
     [showTransientMessage],
   );
 
-  const handleResetSprite = useCallback((slotId: SpriteSlotId) => {
-    setSprites((prev) =>
+  const handleResetAsset = useCallback((slotId: AssetSlotId) => {
+    setAssets((prev) =>
       prev.map((item) => {
         if (item.id !== slotId) return item;
         if (item.isCustom && item.currentUrl) {
@@ -445,8 +442,8 @@ export default function App() {
     );
   }, []);
 
-  const handleClearSprite = useCallback((slotId: SpriteSlotId) => {
-    setSprites((prev) =>
+  const handleClearAsset = useCallback((slotId: AssetSlotId) => {
+    setAssets((prev) =>
       prev.map((item) => {
         if (item.id !== slotId) return item;
         if (item.isCustom && item.currentUrl) {
@@ -455,7 +452,7 @@ export default function App() {
         return {
           ...item,
           currentUrl: null,
-          sourceLabel: 'Silhouette Fallback',
+          sourceLabel: 'Fallback Placeholder',
           isCustom: false,
           isFallback: true,
         };
@@ -507,17 +504,17 @@ export default function App() {
           void handleUploadVoiceover(file);
           mappedCount++;
         } else {
-          handleUploadSingleSprite(target.slot, file);
+          handleUploadSingleAsset(target.slot, file);
           mappedCount++;
         }
       }
       if (mappedCount === 0 && arr.length > 0) {
         showTransientMessage(
-          'Rename files 0.png–5.png or voice.mp3, or use a slot Replace button.',
+          'Name files like bg_cell.png, map_bay.png, 0.png–5.png, guard.png, climber.png, or voice.mp3.',
         );
       }
     },
-    [handleUploadSingleSprite, handleUploadVoiceover, showTransientMessage],
+    [handleUploadSingleAsset, handleUploadVoiceover, showTransientMessage],
   );
 
   const handleToggleGuide = useCallback((key: BooleanGuideKey) => {
@@ -552,7 +549,7 @@ export default function App() {
       currentTime: 0,
       totalDuration: TOTAL_DURATION,
       fps: exportFps,
-      statusText: `Pre-warming shaders & encoding ${exportFps} FPS vertical video...`,
+      statusText: `Pre-warming layers & encoding ${exportFps} FPS vertical video...`,
       mimeType: '',
       error: null,
     });
@@ -716,7 +713,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Transient notification bar (only visible after upload/export action) */}
+      {/* Transient notification bar */}
       {statusBanner && (
         <div
           role="status"
@@ -753,16 +750,16 @@ export default function App() {
           <StudioInspector
             activeTab={inspectorTab}
             onChangeTab={setInspectorTab}
-            sprites={sprites}
-            spritePreviews={spritePreviews}
+            assets={assets}
+            assetPreviews={assetPreviews}
             voiceover={voiceover}
             guides={guides}
             activeScene={activeScene}
             captions={captions}
             onUploadFilesBatch={handleUploadFilesBatch}
-            onUploadSingleSprite={handleUploadSingleSprite}
-            onResetSprite={handleResetSprite}
-            onClearSprite={handleClearSprite}
+            onUploadSingleAsset={handleUploadSingleAsset}
+            onResetAsset={handleResetAsset}
+            onClearAsset={handleClearAsset}
             onUploadVoiceover={(f) => void handleUploadVoiceover(f)}
             onClearVoiceover={handleClearVoiceover}
             onUpdateVoiceover={(patch) =>
